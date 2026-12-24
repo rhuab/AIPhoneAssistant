@@ -2,14 +2,14 @@
 
 ## 1. Background
 
-Job seekers whose first language is Chinese and who interview in English often run into three problems on HR phone screens: they miss or misunderstand what is said, they have to translate in their head, and they cannot quickly assemble an English answer that matches their real experience.
+Job seekers whose first language is non-English and who interview in English often run into three problems on HR phone screens: they miss or misunderstand what is said, they have to translate in their head, and they cannot quickly assemble an English answer that matches their real experience.
 
 AIPhoneAssistant is a Windows desktop assistant. The phone is on speaker, the laptop microphone picks up the audio, and the app produces English captions, Chinese translations, and English reply suggestions in real time. After the call it runs a review.
 
 ## 2. Business goals
 
 1. **Understand the call.** Show accurate English captions and Chinese translations throughout the call, so the user is not led into answering the wrong question because of a missed phrase.
-2. **Have an answer ready.** Within 2.5 seconds after an HR question, offer English replies the user can say, grounded in the user's real experience.
+2. **Have an answer ready.** Within 1 seconds after an HR question, offer English replies the user can say, grounded in the user's real experience.
 3. **Avoid costly mistakes.** When salary, dates, names, or other key facts are unclear, flag them and offer a polite request to repeat.
 4. **Stay trustworthy.** Answers use only experience the user has confirmed, never invented facts. Private data stays on the machine by default.
 5. **Improve over time.** Review results from each call become memory for the next interview.
@@ -46,7 +46,7 @@ The wizard runs three checks before the main UI is usable:
 
 ### F3 Live translation
 
-Each final English line gets a concise Chinese translation. The translation must not add facts that are absent from the source. Low-confidence words appear in the translation as `[听不清]`.
+Each final English line gets a concise Chinese translation. The translation must not add facts that are absent from the source. Low-confidence words appear in the translation as `[]`.
 
 ### F4 Reply suggestions
 
@@ -99,7 +99,7 @@ Latency is measured from the end of the relevant speech event:
 
 ### 5.3 Privacy and security
 
-- The app is local-first by default. User data is stored only on the machine, under `%LOCALAPPDATA%\AIPhoneAssistant`.
+- The app is local-first by default. Installed builds store user data only on the machine, under `%LOCALAPPDATA%\AIPhoneAssistant`.
 - When data is sent to the cloud, the user must be able to tell. The status bar shows the active provider.
 - API keys must not be written to disk in plaintext. See [SECURITY.md](SECURITY.md).
 

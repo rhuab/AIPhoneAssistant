@@ -10,7 +10,7 @@ The application handles highly sensitive data: call recordings, transcripts of b
 
 **Network.** Used for Ollama on localhost, and for cloud LLM and ASR. Reach only the configured `ollama_base_url` and `cloud_base_url`. When `local_only=true`, no non-loopback request is allowed.
 
-**Filesystem.** Used for the user data directory. Write only under `%LOCALAPPDATA%\AIPhoneAssistant` or `host_data_dir`, plus files the user explicitly picks in a dialog.
+**Filesystem.** Used for the user data directory. Write only under the resolved data directory — `%LOCALAPPDATA%\AIPhoneAssistant`, `app.host_data_dir`, or `PHONE_ASSISTANT_DATA_DIR` — plus files the user explicitly picks in a dialog.
 
 **Administrator rights.** Neither the application nor the installer may require administrator rights to run. The install directory is `{autopf}` and is chosen by the user.
 

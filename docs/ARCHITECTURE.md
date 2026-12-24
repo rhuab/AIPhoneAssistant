@@ -135,7 +135,7 @@ sequenceDiagram
 
 ## 5. Data and storage
 
-All user data lives under `%LOCALAPPDATA%\AIPhoneAssistant`. Override the location with `app.host_data_dir`.
+Installed builds store user data under `%LOCALAPPDATA%\AIPhoneAssistant`. Development scripts set `PHONE_ASSISTANT_DATA_DIR` to the project `data` directory. `app.host_data_dir` can also override the location when the environment variable is unset.
 
 ```
 AIPhoneAssistant/

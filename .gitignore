@@ -221,3 +221,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# App build artifacts
+dist/
+build/
+eval/samples/
+!packaging/*.spec
+
+# Local development data
+data/

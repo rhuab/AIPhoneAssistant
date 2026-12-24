@@ -168,7 +168,7 @@ The `memory_items` table plus `memory_fts` (an FTS5 external-content table, `con
 
 ## 13. Settings and self-check (`settings/`)
 
-- `load_config`: read the packaged `config/default.yaml`. Resolve the data directory in the order `app.host_data_dir` → argument → `%LOCALAPPDATA%\AIPhoneAssistant`. If `<data_dir>/config.yaml` exists, deep-merge it (dicts merge recursively; other values replace). Finally set `app.resolved_data_dir`.
+- `load_config`: read the packaged `config/default.yaml`. Resolve the data directory in the order `PHONE_ASSISTANT_DATA_DIR` → `app.host_data_dir` → argument → `%LOCALAPPDATA%\AIPhoneAssistant`. If `<data_dir>/config.yaml` exists, deep-merge it (dicts merge recursively; other values replace). Finally set `app.resolved_data_dir`.
 - `save_user_config`: write only the nine known sections. YAML keeps non-ASCII text as-is.
 - Credentials: keyring, service `phone_assistant`, username equal to the credential name in config. On Windows this is Credential Manager.
 - `run_self_check`: `sd.query_devices()`, whether `ffmpeg` is on PATH, a write test in the data directory, and, when not in local-only mode, `GET {ollama}/api/tags` (1.5 second timeout).

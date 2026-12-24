@@ -310,7 +310,7 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
 
 **`app`**
 
-- `host_data_dir` (`str` or null): override the data directory.
+- `host_data_dir` (`str` or null): override the data directory when `PHONE_ASSISTANT_DATA_DIR` is unset.
 - `local_only` (`bool`): forbid every cloud call.
 
 **`audio`**

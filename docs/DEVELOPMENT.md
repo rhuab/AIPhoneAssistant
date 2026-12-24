@@ -37,12 +37,12 @@ py -3.12 -m pip install -e ".[eval]"
 ollama pull qwen2.5:7b-instruct-q4_K_M
 ```
 
-The Whisper model `large-v3-turbo` downloads automatically on the first transcription into `%LOCALAPPDATA%\AIPhoneAssistant\models`.
+The Whisper model `large-v3-turbo` downloads automatically on the first transcription into the models folder of the active data directory.
 
 ## 3. Start commands
 
-- `.\scripts\start.ps1` installs dependencies, prints the startup self-check, then launches the app in real mode.
-- `.\scripts\dev.ps1` installs dependencies and launches in real mode with `PHONE_ASSISTANT_MOCK=0`, without printing the self-check.
+- `.\scripts\start.ps1` installs dependencies, prints the startup self-check, then launches the app in real mode. If `PHONE_ASSISTANT_DATA_DIR` is unset, the script points it at the project `data` directory.
+- `.\scripts\dev.ps1` installs dependencies and launches in real mode with `PHONE_ASSISTANT_MOCK=0`, without printing the self-check. It uses the same development data directory as `start.ps1`.
 - `.\scripts\test.ps1` runs the full test suite in mock mode with offscreen Qt.
 - `.\scripts\build.ps1` builds with PyInstaller into `dist/phone-assistant/`.
 
@@ -64,14 +64,34 @@ py -3.12 -m phone_assistant
 ## 4. Environment variables
 
 - **`PHONE_ASSISTANT_MOCK`**: `1` or `0`. A value of `1` replaces LLM and ASR with mocks, forces local-only, and does not start the ASR worker.
+- **`PHONE_ASSISTANT_DATA_DIR`**: absolute path of the user data directory. When set, it wins over `app.host_data_dir` and `%LOCALAPPDATA%`. Development scripts set it to the project `data` directory when it is unset.
 - **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without a window, for tests and CI.
-- **`LOCALAPPDATA`**: the system default. It determines the default data directory.
+- **`LOCALAPPDATA`**: the system default. It determines the default data directory when neither `PHONE_ASSISTANT_DATA_DIR` nor `app.host_data_dir` is set.
 
 ## 5. Configuration
 
 - Defaults live in `config/default.yaml`, which is under version control. Editing it affects every user.
-- User overrides live in `%LOCALAPPDATA%\AIPhoneAssistant\config.yaml` and are deep-merged with the defaults. Write only the keys you want to override. Saving from the Settings window writes this file.
+- User overrides live in `config.yaml` inside the active data directory and are deep-merged with the defaults. Write only the keys you want to override. Saving from the Settings window writes this file.
 - The key reference is section 9.1 of [Contracts](Contracts).
+
+### Development overrides
+
+These are the overrides meant for local development. They apply only to the current process or the current machine's user config. They do not change the packaged defaults.
+
+- **`PHONE_ASSISTANT_DATA_DIR`**. Moves config, database, recordings, models, and logs to another directory. `scripts/dev.ps1` and `scripts/start.ps1` set this to `<project>\data` when the variable is unset. To use a different folder for one session:
+
+```powershell
+$env:PHONE_ASSISTANT_DATA_DIR = "D:\tmp\phone-assistant-data"
+.\scripts\dev.ps1
+```
+
+- **`PHONE_ASSISTANT_MOCK`**. Set to `1` to run without a GPU or Ollama. ASR and LLM both use mocks, and the app stays local-only.
+- **`QT_QPA_PLATFORM`**. Set to `offscreen` for tests. Do not set this for a normal desktop run.
+- **`app.host_data_dir` in `config/default.yaml`**. Overrides the data directory when the environment variable is unset. Leave it `null` unless every launch from this checkout should use the same folder. A value written only in the user `config.yaml` does not take effect, because that file is read after the data directory is already chosen.
+- **User `config.yaml`**. After the data directory is chosen, any key in section 9.1 of [Contracts](Contracts) can be overridden here: `local_only`, audio device and silence thresholds, ASR provider and model, translation and suggestion providers, LLM endpoints, recording, privacy notice, and hotkeys.
+- **Cloud API key**. Not a config file value. Store it in Windows Credential Manager, or enter it in the Settings window.
+
+Installed builds started from the Start menu do not set `PHONE_ASSISTANT_DATA_DIR`, so they keep using `%LOCALAPPDATA%\AIPhoneAssistant`.
 
 Example: fully offline
 
@@ -92,18 +112,20 @@ You can also enter it in the Settings window. To use a different cloud provider,
 
 ## 6. Data directory
 
+Development scripts store data in `<project>\data`. An installed app stores data in `%LOCALAPPDATA%\AIPhoneAssistant`. The commands below use the development directory. Replace it with the installed path when working on an installed build.
+
 ```powershell
-# Open the data directory
-explorer "$env:LOCALAPPDATA\AIPhoneAssistant"
+# Open the development data directory
+explorer ".\data"
 
 # Follow the log
-Get-Content "$env:LOCALAPPDATA\AIPhoneAssistant\logs\phone_assistant.log" -Tail 50 -Wait
+Get-Content ".\data\logs\phone_assistant.log" -Tail 50 -Wait
 
 # Re-trigger the first-run wizard (delete the voice profile)
-Remove-Item "$env:LOCALAPPDATA\AIPhoneAssistant\speaker_profile.npy"
+Remove-Item ".\data\speaker_profile.npy"
 
-# Reset all user data (irreversible)
-Remove-Item -Recurse -Force "$env:LOCALAPPDATA\AIPhoneAssistant"
+# Reset development data (irreversible)
+Remove-Item -Recurse -Force ".\data"
 ```
 
 ## 7. Tests

@@ -68,7 +68,7 @@ The project has a full module skeleton, UI windows, dependency injection, config
 26. Hotwords are sent to the worker, but `LocalWhisperProvider` ignores them (`transcription/providers/local_whisper.py`).
 27. A large PROFILE set can fill every retrieval slot, so experience items never make it in. PROFILE should have its own quota (`memory/retrieval.py`).
 28. A JD import is stored in the EXPERIENCE layer, and the UI cannot choose the layer. PDF and DOCX are not supported (`memory/importer.py`, `ui/memory_window/`).
-29. `host_data_dir` works only when it is set in the default config, because the user config lives inside the data directory. Provider fields in the settings window are free text. Settings changes take effect only after a restart, and the UI does not say so (`settings/`).
+29. `host_data_dir` in the user `config.yaml` does not take effect, because that file is read after the data directory is chosen. Development can override the directory with `PHONE_ASSISTANT_DATA_DIR`. Provider fields in the settings window are free text. Settings changes take effect only after a restart, and the UI does not say so (`settings/`).
 30. Under PyInstaller, `project_root()` walks three levels up from `__file__`. Whether that matches the packaged `config/` location is unverified.
 31. The UI has no entry point to delete a session, a recording, a memory item, or all data. The uninstaller does not tell the user where user data lives.
 32. Startup self-check results are only shown in the wizard.
