@@ -1,0 +1,35 @@
+---
+description: Global engineering rules for this repository
+alwaysApply: true
+---
+
+# Global Engineering Rules
+
+You are working in a production codebase. Follow these rules strictly.
+
+## General principles
+
+- Do not make broad unrelated changes.
+- Prefer small, reviewable changes.
+- Preserve existing architecture and naming conventions unless explicitly asked to change them.
+- Before editing, inspect the relevant files and understand existing patterns.
+- Do not introduce new dependencies unless clearly justified.
+- Do not remove tests or weaken validation to make code pass.
+- Keep changes compatible with existing CI commands.
+
+# Module Decomposition Rules
+
+- Split by responsibility, not file size.
+- Group code that changes for the same reason.
+- Separate code that changes for different reasons.
+- Prefer business modules over technical folders.
+- Keep each module focused on one business capability.
+- Expose a clear public API for each module.
+- Hide internal implementation details.
+- Keep dependencies one-way.
+- Avoid circular dependencies.
+- Keep shared code truly generic.
+- Do not over-abstract before real duplication appears.
+- Duplicate once if needed; abstract after repeated patterns.
+- A module should be easy to understand, test, replace, and modify.
+- When existing code does not fit the new requirement, considering refactor it first before implementing the new feature.

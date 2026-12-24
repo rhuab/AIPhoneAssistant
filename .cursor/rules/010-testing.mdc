@@ -1,0 +1,34 @@
+---
+description: Testing rules for the Program
+globs:
+  - "src/phone_assistant/**/*.py"
+  - "tests/**/*.py"
+alwaysApply: false
+---
+
+# Application Testing Rules
+
+When changing behavior, add or update tests in `tests/`.
+Focus on observable behavior and cover the correct layer.
+
+## Required coverage by layer
+
+- `call/`: session lifecycle, event dispatch, and store persistence.
+- `capture/`: segmenter boundaries, recorder output, and sound check thresholds.
+- `speaker/`: enrollment, labeling, and manual override.
+- `transcription/`: partial vs final transcripts, provider fallback, confidence marking.
+- `translation/`, `suggestion/`, `clarification/`: prompt assembly and streaming assembly.
+- `memory/`: repository CRUD, retrieval ranking, approval gates, glossary updates.
+- `review/`: key-fact extraction and diff against live transcript.
+- `llm/providers/`: parsing, parameter forwarding, timeout and failure handling.
+- `settings/`: config merge, credential references, self-check reporting.
+- `ui/`: view updates from events (pytest-qt, `QT_QPA_PLATFORM=offscreen`).
+- `shared/`: pure helpers and validation only.
+
+## Test rules
+
+- Never call real external APIs in tests; always mock network/library boundaries.
+- Use deterministic tests only (offline, stable assertions).
+- Prefer local fixtures unless shared fixtures are clearly needed.
+- Use plain `assert` and `pytest` style tests.
+- Keep tests scoped to behavior changes; avoid unrelated refactors.
