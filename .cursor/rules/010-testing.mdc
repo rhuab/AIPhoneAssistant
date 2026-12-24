@@ -26,9 +26,10 @@ Focus on observable behavior and cover the correct layer.
 - `shared/`: pure helpers and validation only.
 
 ## Test rules
-
+- Follow docs/TESTING.md.
 - Add regression tests for bug fixes.
 - Run relevant tests after implementation.
 - Never weaken existing tests to make changes pass.
 - Report any tests that could not be executed.
 - Use plain `assert` and `pytest` style tests.
+- Add comments to each test case in English to explain its purpose and how it verifies correctness.

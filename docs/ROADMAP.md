@@ -35,7 +35,7 @@ The project has a full module skeleton, UI windows, dependency injection, config
 ### P0: blocks the live path
 
 1. **Segmenter never produces a final segment.** Cutting a clause resets the buffer, the silence counter, and `had_voice`, so the 600 ms segment threshold is never reached. The live path emits only partials, and translation, clarification, and suggestions never run (`capture/segmenter.py`). A clause should snapshot the buffer without clearing it; only the segment threshold should emit the full utterance. Add a test that speech followed by 600 ms of silence produces one `is_clause=False` segment. The per-sample Python loop should also be vectorized with numpy.
-2. **Pipeline blocks the audio callback thread.** ASR and LLM run synchronously inside the sounddevice callback, which can drop frames or overflow the input (`call/session.py`). The callback should only enqueue; a background worker should consume, and translation and suggestions should run asynchronously.
+2. **Pipeline blocks the audio callback thread.** Fixed: the callback now records and enqueues; a pipeline thread runs ASR, and an LLM thread handles translation and suggestions (`call/session.py`). Stop no longer waits on the Qt thread for ASR or LLM shutdown. English partials now appear during continuous speech, and ASR is warmed up on Start.
 3. **`repository.py` is missing `import sqlite3`.** An FTS query syntax error raises `NameError`.
 4. **Local-only mode can still reach the cloud.** When `provider=cloud` and `local_only=true`, the primary is still the cloud. After a worker error, fallback to `asr.fallback` does not check `local_only` (`bootstrap.py`, `transcription/service.py`). Local-only should force the primary to Ollama. The `fallback` field in config is also unused.
 
@@ -60,7 +60,7 @@ The project has a full module skeleton, UI windows, dependency injection, config
 
 ### P2: experience and robustness
 
-21. Recordings are buffered entirely in memory, about 230 MB per hour, and are lost on crash (`capture/recorder.py`).
+21. Recordings are streamed to disk as chunks arrive, so length is limited by disk space rather than RAM (`capture/recorder.py`).
 22. Question detection only looks for a trailing `?` (`call/session.py`).
 23. Review facts are duplicated when a sentence matches both the number rule and the date rule. The month list stops at february. The UI never passes `rerecord_samples`, so the second-pass diff is unusable. Each click of "Run review" writes another batch of suggestions (`review/`).
 24. Status-bar latency is wiped by the next event. After a stopped session, `session_id` remains, so every exit shows the confirm dialog (`ui/`).

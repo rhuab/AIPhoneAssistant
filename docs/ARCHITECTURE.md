@@ -115,20 +115,23 @@ sequenceDiagram
     participant UI as Qt main thread
 
     Mic->>Sess: _on_audio_chunk(chunk, level)
-    Sess->>Sess: recorder.write / status event
-    Sess->>Seg: feed(chunk)
+    Sess->>Sess: recorder.write / enqueue chunk / status event
+    Sess->>Seg: pipeline thread feeds chunk
     Seg-->>Sess: (segment, is_clause)
     Sess->>ASR: transcribe(samples, is_final)
     ASR->>W: WorkerRequest (mp.Queue)
     W-->>ASR: WorkerResponse
     Sess-->>UI: CallEvent("transcript") queued via EventBridge
-    Sess->>LLM: translate (final line)
+    Sess->>LLM: LLM thread translates final line
     Sess-->>UI: CallEvent("translation")
     Sess->>LLM: suggest (HR question)
     Sess-->>UI: CallEvent("suggestion")
 ```
 
-- **Audio thread.** The `sounddevice.InputStream` callback drives the whole pipeline: segment, ASR, translate, then suggest. Today this is synchronous.
+- **Audio thread.** The `sounddevice.InputStream` callback writes the chunk to disk, throttles mic-level status, and enqueues the chunk. It does not run ASR or LLM.
+- **Pipeline thread.** Coalesces queued chunks, segments speech, runs ASR, and emits English partial/final transcripts. While speech continues it emits a partial about every 500 ms. When the queue is behind, stale partials are skipped.
+- **LLM thread.** Translates final lines and generates suggestions so a slow model cannot stall recording.
+- **Stop.** `stop()` closes the microphone and recording immediately and hands worker shutdown to a background thread, so the Qt main thread stays responsive.
 - **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread.
 - **ASR subprocess.** A `multiprocessing` context using `spawn` talks over two queues, so a GPU or model crash stays out of the main process.
 - **Global hotkeys.** The `keyboard` library invokes callbacks on its own hook thread.

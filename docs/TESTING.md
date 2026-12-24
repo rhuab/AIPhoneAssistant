@@ -26,13 +26,13 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 ## 3. Required coverage by module
 
-**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, an HR question triggering a suggestion, and `request_regenerate`.
+**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, an HR question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, and stop returning while translation is still running.
 
-**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, and buffers under 0.2 seconds are not cut. Also cover recording WAV output, and the sound-check branches for low input, clipping, and pass.
+**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. Also cover recording WAV output, and the sound-check branches for low input, clipping, and pass.
 
 **`speaker/`.** Return HR when not enrolled, identify ME after enrollment, and let a manual override win.
 
-**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, and confidence markup.
+**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, and confidence markup.
 
 **`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced.
 
