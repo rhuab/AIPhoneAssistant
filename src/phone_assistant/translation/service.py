@@ -1,0 +1,41 @@
+from __future__ import annotations
+
+from phone_assistant.llm.client import LLMMessage
+from phone_assistant.llm.router import LLMRouter
+from phone_assistant.transcription.confidence import markup_text
+
+
+class TranslationService:
+    def __init__(self, router: LLMRouter, config: dict) -> None:
+        self._router = router
+        self._config = config
+        self.active_provider = router.active_provider
+
+    def translate(self, text_en: str, uncertain_words: list[str] | None = None) -> str:
+        uncertain = uncertain_words or []
+        marked = markup_text(text_en, uncertain)
+        prompt = (
+            "Translate the following HR interview English into concise Chinese. "
+            "Keep [word?] markers as [听不清]. Do not add facts.\n\n"
+            f"{marked}"
+        )
+        model, fallback = _select_models(self._config, "translate")
+        result = self._router.chat(
+            [LLMMessage(role="user", content=prompt)],
+            model=model,
+            fallback_model=fallback,
+        )
+        self.active_provider = self._router.active_provider
+        return result.strip()
+
+
+def _select_models(config: dict, section: str) -> tuple[str, str]:
+    cfg = config[section]
+    local_model = cfg["local_model"]
+    cloud_model = cfg["cloud_model"]
+    local_only = bool((config.get("app") or {}).get("local_only", False))
+    provider = cfg.get("provider", "local")
+    if local_only or provider == "local":
+        fallback = local_model if local_only else cloud_model
+        return local_model, fallback
+    return cloud_model, local_model
