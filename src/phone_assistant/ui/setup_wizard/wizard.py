@@ -3,7 +3,14 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QThread, Signal
-from PySide6.QtWidgets import QLabel, QPushButton, QVBoxLayout, QWizard, QWizardPage
+from PySide6.QtWidgets import (
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from phone_assistant.capture.sound_check import SoundCheckResult, run_sound_check
 from phone_assistant.settings.self_check import run_self_check
@@ -25,7 +32,9 @@ class SoundCheckWorker(QObject):
         self.finished.emit(result)
 
 
-class SetupWizard(QWizard):
+class SetupPage(QWidget):
+    setup_finished = Signal()
+
     def __init__(self, config: dict, data_dir: Path, parent=None) -> None:  # noqa: ANN001
         super().__init__(parent)
         self._config = config
@@ -33,40 +42,85 @@ class SetupWizard(QWizard):
         self._sound_thread: QThread | None = None
         self._sound_worker: SoundCheckWorker | None = None
         self._sound_button: QPushButton | None = None
-        self.setWindowTitle("First-time Setup")
-        self.addPage(self._check_page())
-        self.addPage(self._sound_page())
-        self.addPage(self._voice_page())
+        self._step_index = 0
 
-    def _check_page(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Environment Check")
+        root = QVBoxLayout(self)
+        self.title_label = QLabel("First-time Setup")
+        root.addWidget(self.title_label)
+
+        self._steps = QStackedWidget()
+        self._steps.addWidget(self._check_page())
+        self._steps.addWidget(self._sound_page())
+        self._steps.addWidget(self._voice_page())
+        root.addWidget(self._steps)
+
+        buttons = QHBoxLayout()
+        self.back_button = QPushButton("Back")
+        self.next_button = QPushButton("Next")
+        self.finish_button = QPushButton("Finish")
+        buttons.addWidget(self.back_button)
+        buttons.addStretch()
+        buttons.addWidget(self.next_button)
+        buttons.addWidget(self.finish_button)
+        root.addLayout(buttons)
+
+        self.back_button.clicked.connect(self._go_back)
+        self.next_button.clicked.connect(self._go_next)
+        self.finish_button.clicked.connect(self.setup_finished.emit)
+        self._sync_step()
+
+    def _check_page(self) -> QWidget:
+        page = QWidget()
         layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Environment Check"))
         result = run_self_check(self._config, self._data_dir)
         text = "\n".join(result.messages + result.warnings)
-        layout.addWidget(QLabel(text or "Check complete."))
+        self.check_result = QLabel(text or "Check complete.")
+        self.check_result.setWordWrap(True)
+        layout.addWidget(self.check_result)
+        layout.addStretch()
         return page
 
-    def _sound_page(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Sound Check")
+    def _sound_page(self) -> QWidget:
+        page = QWidget()
         layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Sound Check"))
         self._sound_result = QLabel("Click the button and speak near the mic for about 3 seconds.")
+        self._sound_result.setWordWrap(True)
         self._sound_button = QPushButton("Run sound check")
         self._sound_button.clicked.connect(self._start_sound_check)
         layout.addWidget(self._sound_result)
         layout.addWidget(self._sound_button)
+        layout.addStretch()
         return page
 
-    def _voice_page(self) -> QWizardPage:
-        page = QWizardPage()
-        page.setTitle("Voice Enrollment")
+    def _voice_page(self) -> QWidget:
+        page = QWidget()
         layout = QVBoxLayout(page)
+        layout.addWidget(QLabel("Voice Enrollment"))
         layout.addWidget(QLabel("Record ~30s of your own voice later in settings if needed."))
         self._enroll_button = QPushButton("Create placeholder enrollment")
         self._enroll_button.clicked.connect(self._create_placeholder_enrollment)
         layout.addWidget(self._enroll_button)
+        layout.addStretch()
         return page
+
+    def _go_back(self) -> None:
+        if self._step_index > 0:
+            self._step_index -= 1
+            self._sync_step()
+
+    def _go_next(self) -> None:
+        if self._step_index < self._steps.count() - 1:
+            self._step_index += 1
+            self._sync_step()
+
+    def _sync_step(self) -> None:
+        self._steps.setCurrentIndex(self._step_index)
+        last = self._step_index == self._steps.count() - 1
+        self.back_button.setEnabled(self._step_index > 0)
+        self.next_button.setVisible(not last)
+        self.finish_button.setVisible(last)
 
     def _start_sound_check(self) -> None:
         if self._sound_thread is not None and self._sound_thread.isRunning():

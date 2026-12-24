@@ -71,8 +71,9 @@ class TranscriptionService:
             start = getattr(self._worker, "start", None)
             if callable(start):
                 start()
-        silence = np.zeros(1600, dtype=np.float32)
-        self.transcribe(silence, is_final=True, timeout_s=90)
+        # Non-silent audio forces the final path to load word alignment before the first utterance.
+        tone = (0.1 * np.sin(np.linspace(0, 40 * np.pi, 6400, dtype=np.float32))).astype(np.float32)
+        self.transcribe(tone, is_final=True, timeout_s=90)
 
     def transcribe(self, samples: np.ndarray, is_final: bool, timeout_s: float = 30) -> AsrResult:
         with self._asr_lock:

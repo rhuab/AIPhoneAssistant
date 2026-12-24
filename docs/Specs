@@ -9,25 +9,27 @@ Startup order:
 1. `__main__.main()` calls `multiprocessing.freeze_support()` (required for `spawn` children after a PyInstaller build), then `build_app()`.
 2. `load_config()` merges configuration and resolves the data directory.
 3. `setup_logging()` writes both to `logs/phone_assistant.log` and to the console.
-4. `run_self_check()` runs the startup self-check (today the result is only shown in the wizard).
+4. `run_self_check()` runs the startup self-check (the result is shown on the first setup page).
 5. Construct `MemoryRepository` and the services on top of it (retrieval, glossary, import, approval).
 6. Build one `LLMRouter` each for translation and suggestions (see section 6).
 7. Build ASR: mock mode uses `MockAsrProvider` and does not start a worker; otherwise construct `TranscriptionWorkerSupervisor`, and pass glossary hotwords into `TranscriptionService`.
 8. Construct `CallStore`, `EventBridge`, and `CallSession`, injecting `bridge.emit_event` as `on_event`.
-9. Create `QApplication`. If `speaker_profile.npy` is missing, run `SetupWizard` modally.
-10. Create `MainWindow`, which shows the always-on-top `CallWindow` and binds hotkeys.
+9. Create `QApplication` and construct the setup, call, memory, review, and settings pages.
+10. Create `MainWindow` as the only application window, embed those pages, bind hotkeys, and show it. If the setup-complete marker is missing, `MainWindow` shows the setup pages and keeps the other pages unavailable until setup finishes. Otherwise it opens on the call page.
 
 The environment variable `PHONE_ASSISTANT_MOCK=1` replaces every LLM and ASR with a mock and forces `local_only`. It is used by tests and for demos without a GPU.
 
-## 2. First-run wizard (`ui/setup_wizard/`)
+## 2. First-run setup (`ui/setup_wizard/`)
 
-A `QWizard` with three pages:
+First-run setup is a page stack inside `MainWindow`, not a separate `QWizard` window. It has three steps:
 
-- **Environment check.** Calls `run_self_check` synchronously when the page is constructed, and shows `messages + warnings`.
-- **Sound check.** A button runs `run_sound_check(device=audio.device)` and shows the result.
-- **Voice enrollment.** Writes `speaker_profile.npy`.
+- **Environment check.** Calls `run_self_check` when the page is shown, and displays `messages + warnings`.
+- **Sound check.** A button runs `run_sound_check(device=audio.device)` off the UI thread and shows the result. The required duration is 10 seconds.
+- **Voice enrollment.** Records about 30 seconds of the user's voice and writes `speaker_profile.npy`.
 
-`run_sound_check` records with blocking `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
+Finishing setup writes the setup-complete marker and switches `MainWindow` to the call page. `PHONE_ASSISTANT_SKIP_WIZARD=1` skips this flow for tests and local demos.
+
+`run_sound_check` records with `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
 
 ## 3. Audio capture and segmentation (`capture/`)
 
@@ -100,7 +102,7 @@ When `local_only` is off and `provider` is anything else, including `cloud`, the
 ## 7. Transcription (`transcription/`)
 
 ### 7.1 Local Whisper
-`LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel(local_model, device="cuda", compute_type, download_root=models/)`. Transcribe options: `language=en`, `beam_size=1`, `word_timestamps=True`, `vad_filter=True`. Word confidence comes from `word.probability`. If local Whisper cannot be constructed, `TranscriptionService` does not keep `active_provider` as `local`; the status name becomes `mock`.
+`LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel(local_model, device="cuda", compute_type, download_root=models/)`. Transcribe options: `language=en`, `beam_size=1`, `vad_filter=False` because the segmenter already cuts utterances. Finals use `word_timestamps=True`; partials skip word timestamps. Startup warmup transcribes a short tone on the final path so word alignment is loaded before the first live utterance. Word confidence comes from `word.probability`. If local Whisper cannot be constructed, `TranscriptionService` does not keep `active_provider` as `local`; the status name becomes `mock`.
 
 ### 7.2 Cloud ASR
 `CloudAsrProvider` converts samples to 16-bit PCM WAV and `POST`s `{cloud_base_url}/audio/transcriptions` with `model=whisper-1` and `response_format=verbose_json`. Word confidence is fixed at 0.85 because the API does not provide it. The API key is read by `bootstrap` via `get_secret` and passed into the provider constructor. Cloud ASR is not constructed when `local_only` is true.
@@ -167,7 +169,7 @@ The `memory_items` table plus `memory_fts` (an FTS5 external-content table, `con
 2. If `rerecord_samples` is provided, call `retranscribe_segment` for a second pass and, if the text differs from the live transcript, record one diff.
 3. Take the first 5 facts and propose memory items in the `CALL` layer, `PENDING`, tagged `review`.
 
-`ReviewWindow` reviews the latest session, shows facts and diffs, and immediately `persist_suggestions` into the memory store (still PENDING; the user confirms them in the memory window).
+The review page reviews the latest session, shows facts and diffs, and immediately `persist_suggestions` into the memory store (still PENDING; the user confirms them on the memory page).
 
 ## 13. Settings and self-check (`settings/`)
 
@@ -178,10 +180,26 @@ The `memory_items` table plus `memory_fts` (an FTS5 external-content table, `con
 
 ## 14. UI (`ui/`)
 
+The application has one top-level window. Setup, call, memory, review, and settings are pages inside that window. A file picker or the exit confirmation may still appear as a system dialog.
+
+```
+MainWindow
+├── setup pages          # first launch only
+├── navigation           # Call / Memory / Review / Settings; hidden in compact mode
+└── stacked pages
+    ├── call page        # default after setup
+    ├── memory page
+    ├── review page
+    └── settings page
+```
+
 - **EventBridge**: a `QObject` with `Signal(object)`. Business threads call `emit_event`; Qt queues delivery onto the main thread.
-- **MainWindow**: the Windows menu opens Call / Memory / Review / Settings. Events are dispatched by `event.kind` to `CallWindow.handle_*`. On close, if a session exists it asks for confirmation, then clears hotkeys and stops the session.
-- **CallWindow**: always on top. The left side is the English-plus-Chinese stream (`QTextEdit` rendering escaped HTML). Consecutive partials and the matching final replace the current pending caption line. Transcript, translation, suggestion, and clarification text is escaped or shown as plain text. Low-confidence underlines use `asr.confidence_threshold`. The right side shows the question, suggestion list, keywords, basis, and clarification. The bottom row has Start / Stop and compact mode (hides the suggestion list and the basis). Start is disabled while a call is recording; Stop ends recording and re-enables Start.
-- **HotkeyManager**: registers global hotkeys with `keyboard.add_hotkey`.
+- **MainWindow**: the only application window. It hosts the pages, owns always-on-top and compact mode, and dispatches `CallEvent` by `event.kind` to the call page. Navigation switches the visible page. During a live call the window stays on top. Outside a call the user can turn always-on-top off. Compact mode shrinks the window, hides navigation, the suggestion list, and the basis, and keeps captions, the question, keywords, clarification, and Start / Stop visible. Switching away from the call page does not stop event delivery. On close, if a call is recording it asks for confirmation, then clears hotkeys, stops the session, and exits the process.
+- **Call page**: the left side is the English-plus-Chinese stream (`QTextEdit` rendering escaped HTML). Consecutive partials and the matching final replace the current pending caption line. Transcript, translation, suggestion, and clarification text is escaped or shown as plain text. Low-confidence underlines use `asr.confidence_threshold`. The right side shows the question, suggestion list, keywords, basis, and clarification. The bottom row has Start / Stop, compact mode, and the always-on-top toggle. Start is disabled while a call is recording; Stop ends recording and re-enables Start.
+- **Memory page**: import a `.txt` or `.md` resume or JD, list items, and confirm or reject the selected row.
+- **Review page**: run review on the latest session, show key facts and transcript diffs, and persist pending CALL-layer suggestions.
+- **Settings page**: edit local-only, providers, and the cloud API key, then save.
+- **HotkeyManager**: registers global hotkeys with `keyboard.add_hotkey`. Hotkeys work regardless of which page is visible.
 
 ## 15. Evaluation script (`eval/run_eval.py`)
 

@@ -1,3 +1,3 @@
-from phone_assistant.ui.settings_window.window import SettingsWindow
+from phone_assistant.ui.settings_window.window import SettingsPage
 
-__all__ = ["SettingsWindow"]
+__all__ = ["SettingsPage"]

@@ -1,3 +1,3 @@
-from phone_assistant.ui.call_window.window import CallWindow
+from phone_assistant.ui.call_window.window import CallPage
 
-__all__ = ["CallWindow"]
+__all__ = ["CallPage"]

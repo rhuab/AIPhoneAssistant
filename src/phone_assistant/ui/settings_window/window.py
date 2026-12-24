@@ -6,12 +6,11 @@ from phone_assistant.settings.config import save_user_config
 from phone_assistant.settings.credentials import set_secret
 
 
-class SettingsWindow(QWidget):
+class SettingsPage(QWidget):
     def __init__(self, config: dict, data_dir) -> None:  # noqa: ANN001
         super().__init__()
         self._config = config
         self._data_dir = data_dir
-        self.setWindowTitle("Settings")
         layout = QVBoxLayout(self)
         form = QFormLayout()
         self.local_only = QCheckBox()

@@ -63,7 +63,7 @@ class AudioSegmenter:
             if (
                 self._partial_interval > 0
                 and self._had_voice
-                and self._silence_frames == 0
+                and self._silence_frames < int(self._sample_rate * 0.08)
                 and self._frames_since_partial >= self._partial_interval
             ):
                 segment = self._snapshot()

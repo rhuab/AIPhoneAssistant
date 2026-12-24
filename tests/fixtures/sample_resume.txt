@@ -1,0 +1,6 @@
+Senior Backend Engineer
+
+Situation: Legacy monolith caused 2s p95 API latency.
+Task: Lead migration to event-driven services.
+Action: Introduced Kafka, split authentication service, added observability.
+Result: Reduced p95 latency from 2000ms to 1300ms (-35%) within two quarters.

@@ -32,7 +32,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`speaker/`.** Return HR when not enrolled, identify ME after enrollment, and let a manual override win.
 
-**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, and confidence markup.
+**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, live decode options without VAD, and confidence markup.
 
 **`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced.
 
@@ -44,7 +44,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, and the self-check result.
 
-**`ui/`.** Each `handle_*` updates the view. A partial is replaced by the final. Compact mode and the status bar update.
+**`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. `MainWindow` is the only application window. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path.
 
 **`shared/`.** Cover path construction and database connection settings.
 
@@ -52,7 +52,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 ### 4.1 Functional
 
-- **A1.** First launch must complete the wizard — environment check, 10-second sound check, and voice enrollment — before the main UI is usable.
+- **A1.** First launch must complete setup in the main window — environment check, 10-second sound check, and voice enrollment — before the call, memory, review, and settings pages are usable.
 - **A2.** Imported resume and JD items all appear as `pending`. An unconfirmed item never appears in the basis of a reply.
 - **A3.** Every final English line has a Chinese translation. Low-confidence words are underlined, and the translation shows `[]`.
 - **A4.** After an HR question, show 2–3 English replies, 3 keywords, and a basis. If no memory matches, say so.
@@ -60,6 +60,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 - **A6.** Review lists key facts, and proposed memory items are `pending`.
 - **A7.** With local-only on and the network down, captions and translation keep working, and no cloud request is made.
 - **A8.** After the ASR worker is killed, it recovers automatically, and recording is not interrupted or lost.
+- **A9.** After setup, the app uses one main window. Call, memory, review, and settings are pages in that window. Compact mode keeps the call usable. Closing the main window exits the app.
 
 ### 4.2 Performance
 
@@ -76,15 +77,16 @@ Measure with the phone on speaker, 20–30 cm from the laptop microphone, in a q
 
 Before every release, on real hardware, in order:
 
-1. Complete first-time wizard: environment check, 10s sound check, voice enrollment.
-2. Import resume/JD in Memory window and confirm extracted items.
-3. Start a call, play HR English audio from a phone speaker 20-30 cm from the laptop mic.
+1. Complete first-time setup in the main window: environment check, 10s sound check, voice enrollment.
+2. Open the Memory page, import resume/JD, and confirm extracted items.
+3. Return to the Call page, start a call, play HR English audio from a phone speaker 20-30 cm from the laptop mic.
 4. Verify partial English captions appear within 0.8s and finals within 1s after pauses.
 5. Verify Chinese translation starts within 1s after final English line.
 6. Verify English reply suggestions appear within 2.5s after HR questions.
 7. Trigger low-confidence handling and use the repeat-request hotkey.
-8. Stop call and run Review; confirm key facts list and memory suggestions.
+8. Stop call, open the Review page, and confirm the key facts list and memory suggestions on the Memory page.
 9. Disable network (airplane mode) with local-only enabled; confirm subtitles continue.
 10. Kill ASR worker process during call; confirm automatic recovery without stopping recording.
+11. Confirm that setup, call, memory, review, and settings all stay inside the same main window, that compact mode still shows captions, and that closing the main window exits the app.
 
 For each step, record pass or fail, measured latency, and a screenshot or log excerpt if something failed. Which acceptance items are not met yet is recorded in [ROADMAP.md](ROADMAP.md).

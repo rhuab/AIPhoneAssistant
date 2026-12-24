@@ -351,19 +351,29 @@ A new config key must, in the same change, get a default in `default.yaml`, land
 
 ## 10. UI contract (`ui/`)
 
+`MainWindow` is the only application window. `CallPage`, `MemoryPage`, `ReviewPage`, `SettingsPage`, and the setup pages are child widgets of `MainWindow`. They must not be shown as independent top-level windows.
+
 ```python
 class EventBridge(QObject):
     event_emitted = Signal(object)              # payload is a CallEvent
     def emit_event(self, event: CallEvent) -> None   # safe to call from any thread
 
-class CallWindow(QWidget):
+class MainWindow(QMainWindow):
+    def show_page(self, name: str) -> None      # "setup" | "call" | "memory" | "review" | "settings"
+    def set_compact(self, enabled: bool) -> None
+    def set_always_on_top(self, enabled: bool) -> None
+
+class CallPage(QWidget):
     start_button, stop_button: QPushButton
+    compact_toggle: QCheckBox
+    always_on_top_toggle: QCheckBox
     regenerate_requested, repeat_requested, shorter_requested, me_speaking_requested: Signal
     def handle_transcript(self, line: TranscriptLine) -> None
     def handle_translation(self, line: TranslationLine) -> None
     def handle_suggestion(self, payload: SuggestionPayload) -> None
     def handle_clarification(self, payload: ClarificationPayload) -> None
     def handle_status(self, payload: StatusPayload) -> None
+    def set_recording(self, recording: bool) -> None
 
 class HotkeyManager:
     def __init__(self, bindings: dict[str, str])       # keys are action names from the hotkeys section
@@ -371,7 +381,9 @@ class HotkeyManager:
     def clear(self) -> None
 ```
 
-`handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services.
+`handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services. They must still run when another page is visible.
+
+`MainWindow.show_page("setup")` is used only until first-run setup completes. After that, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
 
 ## 11. Persistence schema (`data.db`)
 

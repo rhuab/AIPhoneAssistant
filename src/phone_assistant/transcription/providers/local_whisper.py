@@ -61,7 +61,8 @@ class LocalWhisperProvider:
             "language": self._language,
             "beam_size": self._beam_size,
             "word_timestamps": is_final,
-            "vad_filter": is_final,
+            # Live captions already come from the silence segmenter; VAD adds a cold-start delay.
+            "vad_filter": False,
         }
         transcribe = getattr(self._model, "transcribe", None)
         try:

@@ -5,11 +5,10 @@ from PySide6.QtWidgets import QLabel, QListWidget, QPushButton, QVBoxLayout, QWi
 from phone_assistant.review.service import ReviewService
 
 
-class ReviewWindow(QWidget):
+class ReviewPage(QWidget):
     def __init__(self, review_service: ReviewService) -> None:
         super().__init__()
         self._review = review_service
-        self.setWindowTitle("Call Review")
         layout = QVBoxLayout(self)
         self.session_label = QLabel("Session: -")
         self.facts_list = QListWidget()

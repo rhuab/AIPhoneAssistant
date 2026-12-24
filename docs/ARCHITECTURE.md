@@ -9,11 +9,12 @@ A single-process PySide6 desktop application, plus an optional local ASR subproc
 ```mermaid
 flowchart TD
     subgraph UI["ui/ (PySide6 presentation)"]
-        MW[main_window] --> CW[call_window]
-        MW --> MemW[memory_window]
-        MW --> RW[review_window]
-        MW --> SW[settings_window]
-        WZ[setup_wizard]
+        MW[MainWindow<br/>the only application window]
+        MW --> SU[setup pages]
+        MW --> CP[call page]
+        MW --> MP[memory page]
+        MW --> RP[review page]
+        MW --> SP[settings page]
         BR[bridge.EventBridge]
         HK[hotkeys]
     end
@@ -41,12 +42,17 @@ flowchart TD
     BOOT --> Infra
 
     MW --> CALL
+    CP --> CALL
     CALL --> CAP & SPK & ASR & TR & SUG & CLA
     CALL -- CallEvent --> BR --> MW
+    MW --> CP
     SUG --> MEM
     SUG --> LLM
     TR --> LLM
     REV --> CALL & MEM & ASR
+    MP --> MEM
+    RP --> REV
+    SP --> SET
     ASR -.subprocess.-> WORKER[(ASR worker process<br/>faster-whisper)]
     MEM & CALL --> SH
     SET --> SH
@@ -54,7 +60,7 @@ flowchart TD
 
 ## 2. Module responsibilities and boundaries
 
-**`bootstrap.py`** is the composition root. It loads config, constructs every service and window, and injects dependencies. Its public entry is `build_app()`.
+**`bootstrap.py`** is the composition root. It loads config, constructs every service and page, injects them into `MainWindow`, and returns the application bundle. Its public entry is `build_app()`.
 
 **`call/`** owns the call session lifecycle, pipeline orchestration, event types, and session persistence. Public API: `CallSession`, `CallStore`, and the event dataclasses.
 
@@ -80,7 +86,7 @@ flowchart TD
 
 **`shared/`** holds business-agnostic utilities: paths, the SQLite connection, and logging. Public API: `connect`, `setup_logging`, and the path helpers.
 
-**`ui/`** owns the windows, hotkeys, and the bridge that delivers worker-thread events to Qt.
+**`ui/`** owns the single `MainWindow`, the setup / call / memory / review / settings pages inside it, hotkeys, and the bridge that delivers worker-thread events to Qt. Pages are ordinary widgets embedded in `MainWindow`. They are not separate top-level windows. File pickers and the exit confirmation are the only extra dialogs.
 
 ## 3. Dependency rules
 
@@ -97,7 +103,7 @@ review → call.store, memory      llm, memory ← suggestion
 1. `shared/` depends on no business module. It holds generic utilities only.
 2. `llm/` depends only on `httpx` and itself. It does not know about translation, suggestions, or other business features.
 3. `memory/` does not depend on `call/`, `llm/`, or `ui/`.
-4. Business modules do not depend on `ui/`. The business layer publishes state only through `CallEvent` callbacks. `ui/bridge.py` turns those into Qt signals.
+4. Business modules do not depend on `ui/`. The business layer publishes state only through `CallEvent` callbacks. `ui/bridge.py` turns those into Qt signals. `MainWindow` dispatches those events to the call page. Switching to another page does not drop them.
 5. Concrete implementations such as Ollama, OpenAI-compatible APIs, faster-whisper, keyring, and sounddevice live only in provider or adapter files. `bootstrap.py` injects them.
 6. `call/events.py` is a shared data contract. `speaker/`, `clarification/`, and `transcription/confidence.py` import it. This is the only case of a lower module importing an upper package, and it may import only the plain dataclasses, never `call.session` or `call.store`.
 7. Cycles are forbidden. Confirm the dependency direction before adding a module.
@@ -132,7 +138,7 @@ sequenceDiagram
 - **Pipeline thread.** Coalesces queued chunks, segments speech, runs ASR, and emits English partial/final transcripts. While speech continues it emits a partial about every 500 ms. When the queue is behind, stale partials are skipped.
 - **LLM thread.** Translates final lines and generates suggestions so a slow model cannot stall recording.
 - **Stop.** `stop()` closes the microphone and recording immediately and hands worker shutdown to a background thread, so the Qt main thread stays responsive.
-- **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread.
+- **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread. Call-page updates continue while another page is visible.
 - **ASR subprocess.** A `multiprocessing` context using `spawn` talks over two queues, so a GPU or model crash stays out of the main process.
 - **Global hotkeys.** The `keyboard` library invokes callbacks on its own hook thread.
 

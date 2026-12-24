@@ -23,15 +23,15 @@ Success is measured as follows:
 
 ## 3. Target user and usage
 
-The primary user is a Chinese-speaking job seeker taking an English phone interview. In a typical setup the phone is on speaker, 20–30 cm from the laptop microphone, and the user listens while watching the always-on-top call window.
+The primary user is a Chinese-speaking job seeker taking an English phone interview. In a typical setup the phone is on speaker, 20–30 cm from the laptop microphone, and the user listens while watching the call page of the always-on-top main window.
 
 The target environment is a Windows 10/11 laptop. An NVIDIA GPU is recommended for local Whisper. The network may be unstable, or the user may need to stay fully offline.
 
 ## 4. Product requirements
 
-### F1 First-run wizard
+### F1 First-run setup
 
-The wizard runs three checks before the main UI is usable:
+On first launch the main window shows a three-step setup before the call, memory, review, and settings pages are usable:
 
 - **Environment check.** Microphone subsystem, writable data directory, ffmpeg, and Ollama reachability.
 - **Sound check.** Record for 10 seconds, detect levels that are too quiet or clipping, and suggest an adjustment.
@@ -80,6 +80,18 @@ After the call is stopped, review extracts key facts such as amounts, dates, and
 
 Settings cover the local-only switch, the provider choice for translation and suggestions, and the cloud API key, which is stored in the OS credential manager. They also cover hotkey configuration, recording on or off, auto-delete days, and the privacy notice toggle.
 
+### F9 Single-window shell
+
+The application presents one main window for the whole session, from first launch through exit.
+
+- After setup, the window defaults to the call page. Captions, translations, and suggestions stay on that page, in one view.
+- Memory, review, and settings are pages in the same window, reached by in-window navigation.
+- Compact mode shrinks the same window, hides navigation, the suggestion list, and the basis, and keeps captions, the current question, keywords, clarification, and Start / Stop visible.
+- During a live call, and whenever compact mode is on, the main window stays on top. Outside a call the user can turn always-on-top off.
+- Switching pages during a call keeps updating the call page. Returning to it shows the captions and suggestions collected so far.
+- Closing the main window exits the application. If a call is recording, the app asks for confirmation first.
+- System dialogs such as a file picker or the exit confirmation are allowed. Setup, call, memory, review, and settings must not open as extra application windows.
+
 ## 5. Non-functional requirements
 
 ### 5.1 Latency
@@ -105,7 +117,7 @@ Latency is measured from the end of the relevant speech event:
 
 ### 5.4 Usability
 
-The call window stays on top and supports a compact mode. Primary actions have global hotkeys. An installer, `AIPhoneAssistant-Setup.exe`, is provided so a normal user never needs a command line.
+The main window stays on top during a call and supports a compact mode. Primary actions have global hotkeys. An installer, `AIPhoneAssistant-Setup.exe`, is provided so a normal user never needs a command line. The full window behavior is in F9.
 
 ### 5.5 Resources
 

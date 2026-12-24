@@ -1,0 +1,52 @@
+app:
+  host_data_dir: null
+  local_only: false
+
+audio:
+  sample_rate: 16000
+  channels: 1
+  device: null
+  segment_silence_ms: 600
+  clause_silence_ms: 350
+  partial_interval_ms: 500
+
+asr:
+  provider: local
+  fallback: cloud
+  local_model: large-v3-turbo
+  language: en
+  compute_type: float16
+  beam_size: 1
+  confidence_threshold: 0.55
+
+translate:
+  provider: local
+  fallback: cloud
+  timeout_ms: 1500
+  local_model: qwen2.5:7b-instruct-q4_K_M
+  cloud_model: gpt-4o-mini
+
+suggest:
+  provider: cloud
+  fallback: local
+  timeout_ms: 4000
+  local_model: qwen2.5:7b-instruct-q4_K_M
+  cloud_model: gpt-4o-mini
+
+llm:
+  ollama_base_url: http://127.0.0.1:11434/v1
+  cloud_base_url: https://api.openai.com/v1
+  cloud_api_key_credential: phone_assistant_cloud_api_key
+
+recording:
+  enabled: true
+  auto_delete_days: 0
+
+privacy:
+  show_recording_notice: true
+
+hotkeys:
+  regenerate: ctrl+shift+r
+  shorter: ctrl+shift+s
+  repeat_request: ctrl+shift+p
+  i_am_speaking: ctrl+shift+m

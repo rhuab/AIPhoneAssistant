@@ -6,12 +6,11 @@ from phone_assistant.memory.approval import MemoryApprovalService
 from phone_assistant.memory.importer import MemoryImporter
 
 
-class MemoryWindow(QWidget):
+class MemoryPage(QWidget):
     def __init__(self, importer: MemoryImporter, approval: MemoryApprovalService) -> None:
         super().__init__()
         self._importer = importer
         self._approval = approval
-        self.setWindowTitle("Memory Manager")
         layout = QVBoxLayout(self)
         buttons = QHBoxLayout()
         self.import_button = QPushButton("Import Resume/JD")

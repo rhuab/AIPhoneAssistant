@@ -65,13 +65,14 @@ py -3.12 -m phone_assistant
 
 - **`PHONE_ASSISTANT_MOCK`**: `1` or `0`. A value of `1` replaces LLM and ASR with mocks, forces local-only, and does not start the ASR worker.
 - **`PHONE_ASSISTANT_DATA_DIR`**: absolute path of the user data directory. When set, it wins over `app.host_data_dir` and `%LOCALAPPDATA%`. Development scripts set it to the project `data` directory when it is unset.
-- **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without a window, for tests and CI.
+- **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without showing the main window, for tests and CI.
+- **`PHONE_ASSISTANT_SKIP_WIZARD`**: `1` skips first-run setup and opens the call page. Used by tests and local demos.
 - **`LOCALAPPDATA`**: the system default. It determines the default data directory when neither `PHONE_ASSISTANT_DATA_DIR` nor `app.host_data_dir` is set.
 
 ## 5. Configuration
 
 - Defaults live in `config/default.yaml`, which is under version control. Editing it affects every user.
-- User overrides live in `config.yaml` inside the active data directory and are deep-merged with the defaults. Write only the keys you want to override. Saving from the Settings window writes this file.
+- User overrides live in `config.yaml` inside the active data directory and are deep-merged with the defaults. Write only the keys you want to override. Saving from the Settings page writes this file.
 - The key reference is section 9.1 of [Contracts](Contracts).
 
 ### Development overrides
@@ -89,7 +90,7 @@ $env:PHONE_ASSISTANT_DATA_DIR = "D:\tmp\phone-assistant-data"
 - **`QT_QPA_PLATFORM`**. Set to `offscreen` for tests. Do not set this for a normal desktop run.
 - **`app.host_data_dir` in `config/default.yaml`**. Overrides the data directory when the environment variable is unset. Leave it `null` unless every launch from this checkout should use the same folder. A value written only in the user `config.yaml` does not take effect, because that file is read after the data directory is already chosen.
 - **User `config.yaml`**. After the data directory is chosen, any key in section 9.1 of [Contracts](Contracts) can be overridden here: `local_only`, audio device and silence thresholds, ASR provider and model, translation and suggestion providers, LLM endpoints, recording, privacy notice, and hotkeys.
-- **Cloud API key**. Not a config file value. Store it in Windows Credential Manager, or enter it in the Settings window.
+- **Cloud API key**. Not a config file value. Store it in Windows Credential Manager, or enter it on the Settings page.
 
 Installed builds started from the Start menu do not set `PHONE_ASSISTANT_DATA_DIR`, so they keep using `%LOCALAPPDATA%\AIPhoneAssistant`.
 
@@ -108,7 +109,7 @@ Store the cloud API key in Windows Credential Manager. Nothing is written to a f
 py -3.12 -c "from phone_assistant.settings import set_secret; set_secret('phone_assistant_cloud_api_key', input('API key: '))"
 ```
 
-You can also enter it in the Settings window. To use a different cloud provider, point `llm.cloud_base_url` at any OpenAI-compatible endpoint.
+You can also enter it on the Settings page. To use a different cloud provider, point `llm.cloud_base_url` at any OpenAI-compatible endpoint.
 
 ## 6. Data directory
 
@@ -121,8 +122,8 @@ explorer ".\data"
 # Follow the log
 Get-Content ".\data\logs\phone_assistant.log" -Tail 50 -Wait
 
-# Re-trigger the first-run wizard (delete the voice profile)
-Remove-Item ".\data\speaker_profile.npy"
+# Re-trigger first-run setup (delete the setup-complete marker)
+Remove-Item ".\data\.setup_complete"
 
 # Reset development data (irreversible)
 Remove-Item -Recurse -Force ".\data"

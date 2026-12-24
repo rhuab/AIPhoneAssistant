@@ -1,3 +1,3 @@
-from phone_assistant.ui.setup_wizard.wizard import SetupWizard
+from phone_assistant.ui.setup_wizard.wizard import SetupPage
 
-__all__ = ["SetupWizard"]
+__all__ = ["SetupPage"]

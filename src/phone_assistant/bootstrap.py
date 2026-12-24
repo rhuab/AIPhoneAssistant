@@ -7,8 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication
 
 from phone_assistant.call.session import CallSession
 from phone_assistant.call.store import CallStore
@@ -36,13 +35,13 @@ from phone_assistant.transcription.service import TranscriptionService
 from phone_assistant.transcription.worker import TranscriptionWorkerSupervisor
 from phone_assistant.translation.service import TranslationService
 from phone_assistant.ui.bridge import EventBridge
-from phone_assistant.ui.call_window.window import CallWindow
+from phone_assistant.ui.call_window.window import CallPage
 from phone_assistant.ui.hotkeys import HotkeyManager
 from phone_assistant.ui.main_window import MainWindow
-from phone_assistant.ui.memory_window.window import MemoryWindow
-from phone_assistant.ui.review_window.window import ReviewWindow
-from phone_assistant.ui.settings_window.window import SettingsWindow
-from phone_assistant.ui.setup_wizard.wizard import SetupWizard
+from phone_assistant.ui.memory_window.window import MemoryPage
+from phone_assistant.ui.review_window.window import ReviewPage
+from phone_assistant.ui.settings_window.window import SettingsPage
+from phone_assistant.ui.setup_wizard.wizard import SetupPage
 
 
 @dataclass
@@ -71,16 +70,7 @@ def _mark_setup_complete(data_dir: Path) -> None:
     _setup_marker(data_dir).write_text("ok", encoding="utf-8")
 
 
-def _run_setup_wizard(parent: QWidget, config: dict, data_dir: Path) -> None:
-    wizard = SetupWizard(config, data_dir, parent=parent)
-    wizard.setWindowModality(Qt.WindowModality.ApplicationModal)
-    wizard.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
-    wizard.resize(720, 520)
-    wizard.show()
-    wizard.raise_()
-    wizard.activateWindow()
-    QApplication.processEvents()
-    wizard.exec()
+def _complete_setup(data_dir: Path) -> None:
     _ensure_speaker_profile(data_dir)
     _mark_setup_complete(data_dir)
 
@@ -176,24 +166,22 @@ def build_app() -> AppBundle:
     qt_app = QApplication([])
     configure_qt_app(qt_app)
 
+    needs_setup = _needs_setup_wizard(data_dir)
     main = MainWindow(
         call_session=session,
         bridge=bridge,
-        call_window=CallWindow(confidence_threshold=config["asr"]["confidence_threshold"]),
-        memory_window=MemoryWindow(importer, approval),
-        settings_window=SettingsWindow(config, data_dir),
-        review_window=ReviewWindow(review),
+        call_page=CallPage(confidence_threshold=config["asr"]["confidence_threshold"]),
+        memory_page=MemoryPage(importer, approval),
+        settings_page=SettingsPage(config, data_dir),
+        review_page=ReviewPage(review),
+        setup_page=SetupPage(config, data_dir),
         hotkeys=hotkeys,
+        needs_setup=needs_setup,
+        on_setup_finished=lambda: _complete_setup(data_dir),
     )
-    main.show()
-    QApplication.processEvents()
-
-    if _needs_setup_wizard(data_dir):
-        _run_setup_wizard(main, config, data_dir)
-    else:
+    if not needs_setup:
         _ensure_speaker_profile(data_dir)
-
+    main.show()
     main.raise_()
     main.activateWindow()
-    main._call_window.raise_()  # noqa: SLF001
     return AppBundle(app=qt_app, main_window=main)

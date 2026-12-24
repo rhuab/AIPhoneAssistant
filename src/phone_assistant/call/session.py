@@ -235,7 +235,8 @@ class CallSession:
                     chunks.append(nxt)
                 audio = np.concatenate([np.asarray(chunk, dtype=np.float32).reshape(-1) for chunk in chunks])
                 outputs = segmenter.feed(audio)
-                behind = not audio_queue.empty()
+                # A live mic keeps a few chunks queued; only skip partials when the backlog is real.
+                behind = audio_queue.qsize() > 12
                 latest_partial = None
                 for segment, is_clause in outputs:
                     if is_clause:

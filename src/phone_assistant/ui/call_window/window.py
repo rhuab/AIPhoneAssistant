@@ -23,7 +23,7 @@ from phone_assistant.call.events import (
 )
 
 
-class CallWindow(QWidget):
+class CallPage(QWidget):
     regenerate_requested = Signal()
     repeat_requested = Signal()
     shorter_requested = Signal()
@@ -31,8 +31,6 @@ class CallWindow(QWidget):
 
     def __init__(self, confidence_threshold: float = 0.55) -> None:
         super().__init__()
-        self.setWindowTitle("HR Phone Assistant")
-        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
         self._compact = False
         self._confidence_threshold = confidence_threshold
         self._blocks: list[str] = []
@@ -76,12 +74,15 @@ class CallWindow(QWidget):
         self.start_button = QPushButton("Start Call")
         self.stop_button = QPushButton("Stop Call")
         self.compact_toggle = QCheckBox("Compact mode")
+        self.always_on_top_toggle = QCheckBox("Always on top")
+        self.always_on_top_toggle.setChecked(True)
         controls.addWidget(self.start_button)
         controls.addWidget(self.stop_button)
         controls.addWidget(self.compact_toggle)
+        controls.addWidget(self.always_on_top_toggle)
         root.addLayout(controls)
 
-        self.compact_toggle.toggled.connect(self._set_compact)
+        self.compact_toggle.toggled.connect(self.set_compact)
         self.set_recording(False)
 
     def set_recording(self, recording: bool) -> None:
@@ -142,10 +143,14 @@ class CallWindow(QWidget):
             parts.append(f"suggest_latency={payload.suggest_latency_ms:.0f}ms")
         self.status_label.setText(" | ".join(parts))
 
-    def _set_compact(self, enabled: bool) -> None:
+    def set_compact(self, enabled: bool) -> None:
         self._compact = enabled
         self.suggestion_list.setVisible(not enabled)
         self.basis_label.setVisible(not enabled)
+        if self.compact_toggle.isChecked() != enabled:
+            self.compact_toggle.blockSignals(True)
+            self.compact_toggle.setChecked(enabled)
+            self.compact_toggle.blockSignals(False)
 
     def _transcript_html(self, line: TranscriptLine) -> str:
         style = "color: gray;" if line.is_partial else ""

@@ -6,11 +6,11 @@ Status words used below: done, partial, or not started. This document is the onl
 
 ## 1. Overall
 
-The project has a full module skeleton, UI windows, dependency injection, configuration, packaging scripts, and basic tests, and it runs in mock mode. The live path has a blocking defect: the segmenter never produces a final segment. Several requirements are only placeholders, so the app is not ready for a real interview.
+The project has a full module skeleton, a single-window UI, dependency injection, configuration, packaging scripts, and basic tests, and it runs in mock mode. The live path has a blocking defect: the segmenter never produces a final segment. Several requirements are only placeholders, so the app is not ready for a real interview.
 
 ## 2. Feature status
 
-**F1 First-run wizard: partial.** The three-page flow exists. The sound check is 3 seconds, while the requirement is 10. Voice enrollment is a placeholder. The sound check blocks the UI.
+**F1 First-run setup: partial.** The three-step flow exists inside the main window. The sound check is 3 seconds, while the requirement is 10. Voice enrollment is a placeholder. The sound check runs off the UI thread.
 
 **F2 Live captions: partial.** Capture, segmentation, local/cloud/mock ASR, and the worker subprocess exist. Final segments are never produced, partials are not replaced, and speaker identification is a placeholder.
 
@@ -25,6 +25,8 @@ The project has a full module skeleton, UI windows, dependency injection, config
 **F7 Call review: partial.** Key-fact extraction exists. The second-pass diff is unusable from the UI, and running review again writes duplicates.
 
 **F8 Settings: partial.** Local-only, provider, and API key exist. The recording toggle, auto-delete, privacy notice, and a hotkey settings UI are not implemented.
+
+**F9 Single-window shell: done.** `MainWindow` hosts setup, call, memory, review, and settings pages. Compact mode, always-on-top, and close-to-exit belong to that window.
 
 **Packaging and install: partial.** The PyInstaller spec and Inno Setup script exist. Config paths after packaging are unverified.
 
@@ -50,7 +52,7 @@ The project has a full module skeleton, UI windows, dependency injection, config
 11. Local Whisper falls back to mock silently on init failure, and `device="cuda"` is hard-coded, so the status bar can still show `local` while fake captions are shown (`transcription/`).
 12. Cloud ASR does not read the API key from keyring (`transcription/service.py`).
 13. Updating a memory item does not delete the old FTS row, so the index accumulates duplicates (`memory/repository.py`).
-14. The sound check defaults to 3 seconds, and it blocks the UI thread (`ui/setup_wizard/`, `capture/sound_check.py`).
+14. The sound check defaults to 3 seconds (`ui/setup_wizard/`, `capture/sound_check.py`).
 15. Translation is not streamed. The event is emitted only after the full translation is ready. `handle_translation` also appends extra `[听不清]` markers (`translation/`, `ui/call_window/`).
 16. The `shorter` and `repeat_request` hotkeys emit signals that nothing handles. The `i_am_speaking` hotkey sets the speaker override, and there is no way to clear it.
 17. Clarification uses the default threshold 0.55 instead of `asr.confidence_threshold`. The `\$` keyword does not match. Any keyword triggers a prompt even when every word is clear. Candidates are the original words (`clarification/`).
@@ -63,15 +65,15 @@ The project has a full module skeleton, UI windows, dependency injection, config
 21. Recordings are streamed to disk as chunks arrive, so length is limited by disk space rather than RAM (`capture/recorder.py`).
 22. Question detection only looks for a trailing `?` (`call/session.py`).
 23. Review facts are duplicated when a sentence matches both the number rule and the date rule. The month list stops at february. The UI never passes `rerecord_samples`, so the second-pass diff is unusable. Each click of "Run review" writes another batch of suggestions (`review/`).
-24. Status-bar latency is wiped by the next event. After a stopped session, `session_id` remains, so every exit shows the confirm dialog (`ui/`).
+24. Status-bar latency is wiped by the next event (`ui/`).
 25. Logs do not rotate (`shared/logging.py`).
 26. Hotwords are sent to the worker, but `LocalWhisperProvider` ignores them (`transcription/providers/local_whisper.py`).
 27. A large PROFILE set can fill every retrieval slot, so experience items never make it in. PROFILE should have its own quota (`memory/retrieval.py`).
 28. A JD import is stored in the EXPERIENCE layer, and the UI cannot choose the layer. PDF and DOCX are not supported (`memory/importer.py`, `ui/memory_window/`).
-29. `host_data_dir` in the user `config.yaml` does not take effect, because that file is read after the data directory is chosen. Development can override the directory with `PHONE_ASSISTANT_DATA_DIR`. Provider fields in the settings window are free text. Settings changes take effect only after a restart, and the UI does not say so (`settings/`).
+29. `host_data_dir` in the user `config.yaml` does not take effect, because that file is read after the data directory is chosen. Development can override the directory with `PHONE_ASSISTANT_DATA_DIR`. Provider fields on the settings page are free text. Settings changes take effect only after a restart, and the UI does not say so (`settings/`).
 30. Under PyInstaller, `project_root()` walks three levels up from `__file__`. Whether that matches the packaged `config/` location is unverified.
 31. The UI has no entry point to delete a session, a recording, a memory item, or all data. The uninstaller does not tell the user where user data lives.
-32. Startup self-check results are only shown in the wizard.
+32. Startup self-check results are only shown on the first-run setup page.
 33. `eval/run_eval.py` does not normalize punctuation, so punctuation differences count as errors. The `jiwer` extra is unused.
 
 ### Test coverage not yet met
@@ -120,7 +122,7 @@ Exit criterion: in mock mode, drive `CallSession` end to end with synthesized au
 - When a cloud API key is first entered, tell the user that data will be sent to a third-party provider.
 - Bring test coverage up to the requirements in [TESTING.md](TESTING.md) for the modules those fixes touch.
 
-Exit criterion: all 10 manual steps in section 5 of [TESTING.md](TESTING.md), and the performance targets in section 4.2, pass.
+Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), and the performance targets in section 4.2, pass.
 
 ### M3: ship 1.0
 
@@ -142,3 +144,5 @@ Exit criterion: all 10 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **Initial commit.** Project scaffold: all modules, UI, config, packaging, and basic tests.
 - **Later.** Added Cursor rules: global engineering rules and testing rules.
 - **2026-12-24.** Filled in `docs/` with PRD, architecture, contracts, design, security, development, testing, and progress. Switched those documents to English, rewrote tables as prose, and moved every open gap into this document.
+- **2026-12-24.** Specified a single-window UI. `MainWindow` hosts setup, call, memory, review, and settings pages. Current code still uses separate windows; that gap is item 34.
+- **2026-12-24.** Implemented the single-window UI. Setup, call, memory, review, and settings are pages in `MainWindow`.
