@@ -27,8 +27,8 @@ Focus on observable behavior and cover the correct layer.
 
 ## Test rules
 
-- Never call real external APIs in tests; always mock network/library boundaries.
-- Use deterministic tests only (offline, stable assertions).
-- Prefer local fixtures unless shared fixtures are clearly needed.
+- Add regression tests for bug fixes.
+- Run relevant tests after implementation.
+- Never weaken existing tests to make changes pass.
+- Report any tests that could not be executed.
 - Use plain `assert` and `pytest` style tests.
-- Keep tests scoped to behavior changes; avoid unrelated refactors.

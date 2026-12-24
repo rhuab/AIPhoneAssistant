@@ -8,14 +8,15 @@ alwaysApply: true
 You are working in a production codebase. Follow these rules strictly.
 
 ## General principles
-
+- Follow docs/ARCHITECTURE.md.
+- Respect existing module boundaries.
 - Do not make broad unrelated changes.
 - Prefer small, reviewable changes.
 - Preserve existing architecture and naming conventions unless explicitly asked to change them.
 - Before editing, inspect the relevant files and understand existing patterns.
 - Do not introduce new dependencies unless clearly justified.
-- Do not remove tests or weaken validation to make code pass.
-- Keep changes compatible with existing CI commands.
+- Avoid circular dependencies.
+- Preserve backward compatibility unless explicitly required.
 
 # Module Decomposition Rules
 
