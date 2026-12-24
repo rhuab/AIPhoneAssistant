@@ -1,0 +1,161 @@
+# System architecture
+
+This document describes the layers, module boundaries, and dependency relationships. Per-module design is in [Specs](Specs). Interfaces between modules are in [Contracts](Contracts).
+
+## 1. Overview
+
+A single-process PySide6 desktop application, plus an optional local ASR subprocess. All code lives under `src/phone_assistant/`, split by business capability.
+
+```mermaid
+flowchart TD
+    subgraph UI["ui/ (PySide6 presentation)"]
+        MW[main_window] --> CW[call_window]
+        MW --> MemW[memory_window]
+        MW --> RW[review_window]
+        MW --> SW[settings_window]
+        WZ[setup_wizard]
+        BR[bridge.EventBridge]
+        HK[hotkeys]
+    end
+
+    subgraph Core["Business layer"]
+        CALL[call/ session orchestration]
+        CAP[capture/ capture and segmentation]
+        SPK[speaker/ speaker identification]
+        ASR[transcription/ transcription]
+        TR[translation/ translation]
+        SUG[suggestion/ reply suggestions]
+        CLA[clarification/ clarification]
+        MEM[memory/ memory store]
+        REV[review/ call review]
+    end
+
+    subgraph Infra["Infrastructure"]
+        LLM[llm/ LLM routing and providers]
+        SET[settings/ config / credentials / self-check]
+        SH[shared/ paths / database / logging]
+    end
+
+    BOOT[bootstrap.py composition root] --> UI
+    BOOT --> Core
+    BOOT --> Infra
+
+    MW --> CALL
+    CALL --> CAP & SPK & ASR & TR & SUG & CLA
+    CALL -- CallEvent --> BR --> MW
+    SUG --> MEM
+    SUG --> LLM
+    TR --> LLM
+    REV --> CALL & MEM & ASR
+    ASR -.subprocess.-> WORKER[(ASR worker process<br/>faster-whisper)]
+    MEM & CALL --> SH
+    SET --> SH
+```
+
+## 2. Module responsibilities and boundaries
+
+**`bootstrap.py`** is the composition root. It loads config, constructs every service and window, and injects dependencies. Its public entry is `build_app()`.
+
+**`call/`** owns the call session lifecycle, pipeline orchestration, event types, and session persistence. Public API: `CallSession`, `CallStore`, and the event dataclasses.
+
+**`capture/`** captures the microphone, cuts audio on silence, writes recordings to disk, and runs the sound check. Public API: `MicrophoneCapture`, `AudioSegmenter`, `AudioRecorder`, `run_sound_check`.
+
+**`speaker/`** enrolls the user's voice and decides whether a segment is HR or the user. Public API: `SpeakerIdentifier`.
+
+**`transcription/`** selects the ASR provider, handles fallback, runs the worker subprocess, and marks low-confidence words. Public API: `TranscriptionService`, `TranscriptionWorkerSupervisor`, `apply_confidence_markup`, `markup_text`.
+
+**`translation/`** builds the English-to-Chinese prompt and calls the LLM. Public API: `TranslationService`.
+
+**`suggestion/`** retrieves memory and generates and parses reply suggestions. Public API: `SuggestionService`.
+
+**`clarification/`** detects low-confidence words and key facts, and produces a request-to-repeat phrase. Public API: `ClarificationService`.
+
+**`memory/`** stores, retrieves, imports, and approves the five memory layers, and manages the glossary. Public API: `MemoryRepository`, `MemoryRetriever`, `MemoryImporter`, `MemoryApprovalService`, `GlossaryService`, and the models.
+
+**`review/`** runs post-call review, extracts key facts, and proposes memory items. Public API: `ReviewService`, `ReviewResult`.
+
+**`llm/`** provides the shared LLM interface, primary and fallback routing with a timeout, and the concrete providers. Public API: `LLMProvider`, `LLMMessage`, `LLMRouter`.
+
+**`settings/`** merges and saves config, reads and writes credentials, and runs the startup self-check. Public API: `load_config`, `save_user_config`, `get_secret` / `set_secret` / `delete_secret`, `run_self_check`.
+
+**`shared/`** holds business-agnostic utilities: paths, the SQLite connection, and logging. Public API: `connect`, `setup_logging`, and the path helpers.
+
+**`ui/`** owns the windows, hotkeys, and the bridge that delivers worker-thread events to Qt.
+
+## 3. Dependency rules
+
+Dependencies must be one-way, top to bottom:
+
+```
+ui  →  call  →  capture / speaker / transcription / translation / suggestion / clarification
+                                     ↓                    ↓            ↓
+review → call.store, memory      llm, memory ← suggestion
+                ↓
+        settings → shared
+```
+
+1. `shared/` depends on no business module. It holds generic utilities only.
+2. `llm/` depends only on `httpx` and itself. It does not know about translation, suggestions, or other business features.
+3. `memory/` does not depend on `call/`, `llm/`, or `ui/`.
+4. Business modules do not depend on `ui/`. The business layer publishes state only through `CallEvent` callbacks. `ui/bridge.py` turns those into Qt signals.
+5. Concrete implementations such as Ollama, OpenAI-compatible APIs, faster-whisper, keyring, and sounddevice live only in provider or adapter files. `bootstrap.py` injects them.
+6. `call/events.py` is a shared data contract. `speaker/`, `clarification/`, and `transcription/confidence.py` import it. This is the only case of a lower module importing an upper package, and it may import only the plain dataclasses, never `call.session` or `call.store`.
+7. Cycles are forbidden. Confirm the dependency direction before adding a module.
+
+## 4. Runtime and threading
+
+```mermaid
+sequenceDiagram
+    participant Mic as sounddevice callback thread
+    participant Sess as CallSession
+    participant Seg as AudioSegmenter
+    participant ASR as TranscriptionService
+    participant W as ASR worker process
+    participant LLM as LLMRouter
+    participant UI as Qt main thread
+
+    Mic->>Sess: _on_audio_chunk(chunk, level)
+    Sess->>Sess: recorder.write / status event
+    Sess->>Seg: feed(chunk)
+    Seg-->>Sess: (segment, is_clause)
+    Sess->>ASR: transcribe(samples, is_final)
+    ASR->>W: WorkerRequest (mp.Queue)
+    W-->>ASR: WorkerResponse
+    Sess-->>UI: CallEvent("transcript") queued via EventBridge
+    Sess->>LLM: translate (final line)
+    Sess-->>UI: CallEvent("translation")
+    Sess->>LLM: suggest (HR question)
+    Sess-->>UI: CallEvent("suggestion")
+```
+
+- **Audio thread.** The `sounddevice.InputStream` callback drives the whole pipeline: segment, ASR, translate, then suggest. Today this is synchronous.
+- **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread.
+- **ASR subprocess.** A `multiprocessing` context using `spawn` talks over two queues, so a GPU or model crash stays out of the main process.
+- **Global hotkeys.** The `keyboard` library invokes callbacks on its own hook thread.
+
+## 5. Data and storage
+
+All user data lives under `%LOCALAPPDATA%\AIPhoneAssistant`. Override the location with `app.host_data_dir`.
+
+```
+AIPhoneAssistant/
+├── config.yaml           # user overrides, deep-merged with config/default.yaml
+├── data.db               # SQLite: call sessions, captions, suggestions, memory, FTS5 index
+├── speaker_profile.npy   # the user's voice feature
+├── recordings/<session_id>.wav
+├── models/               # faster-whisper model cache
+└── logs/phone_assistant.log
+```
+
+`CallStore` and `MemoryRepository` share `data.db`, but each owns its own tables and neither reads the other's tables directly. `review/` goes through their public methods.
+
+## 6. External dependencies
+
+- **PySide6** draws the UI (`ui/`).
+- **sounddevice, soundfile, and numpy** handle capture, WAV I/O, and features (`capture/`, `speaker/`).
+- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`).
+- **httpx** talks to Ollama, OpenAI-compatible APIs, and cloud ASR (`llm/providers/`, `transcription/providers/cloud.py`).
+- **keyring** stores secrets in Windows Credential Manager (`settings/credentials.py`).
+- **keyboard** registers global hotkeys (`ui/hotkeys.py`).
+- **PyYAML** loads configuration (`settings/config.py`).
+- **Ollama**, an external local service, runs the local LLM `qwen2.5:7b-instruct-q4_K_M` at `llm.ollama_base_url`.

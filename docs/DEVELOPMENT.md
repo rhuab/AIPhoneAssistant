@@ -1,0 +1,172 @@
+# Development environment and commands
+
+## 1. How to run
+
+End users install with `dist/AIPhoneAssistant-Setup.exe`, then launch the app. Developers run `scripts/start.ps1`, described below.
+
+## 2. Development environment
+
+Required:
+
+- **Windows 11**, with Windows 10 compatible. All commands run in PowerShell.
+- **Python 3.12**, invoked via the `py` launcher as `py -3.12`. Scripts hard-code `py -3.12`.
+
+Optional:
+
+- **NVIDIA GPU** with CUDA 12 and cuDNN 9. Local Whisper uses `device="cuda"`. Without a GPU, use mock mode or cloud ASR.
+- **Ollama**, running locally on `http://127.0.0.1:11434`, for local translation and suggestions.
+- **ffmpeg** on PATH. Startup checks for it; absence is only a warning.
+- **Inno Setup 6**, with `iscc` on PATH, needed only to build the installer.
+
+First-time setup:
+
+```powershell
+# If PowerShell blocks scripts, run this once (current user only)
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+
+# Editable install with dev dependencies
+py -3.12 -m pip install -e ".[dev]"
+
+# Local ASR (requires a GPU)
+py -3.12 -m pip install -e ".[asr]"
+
+# ASR evaluation
+py -3.12 -m pip install -e ".[eval]"
+
+# Local LLM
+ollama pull qwen2.5:7b-instruct-q4_K_M
+```
+
+The Whisper model `large-v3-turbo` downloads automatically on the first transcription into `%LOCALAPPDATA%\AIPhoneAssistant\models`.
+
+## 3. Start commands
+
+- `.\scripts\start.ps1` installs dependencies, prints the startup self-check, then launches the app in real mode.
+- `.\scripts\dev.ps1` installs dependencies and launches in real mode with `PHONE_ASSISTANT_MOCK=0`, without printing the self-check.
+- `.\scripts\test.ps1` runs the full test suite in mock mode with offscreen Qt.
+- `.\scripts\build.ps1` builds with PyInstaller into `dist/phone-assistant/`.
+
+Run without installing:
+
+```powershell
+py -3.12 -m phone_assistant
+# or, after install, the entry point
+phone-assistant
+```
+
+UI demo without a GPU or Ollama, where every ASR and LLM call uses mocks:
+
+```powershell
+$env:PHONE_ASSISTANT_MOCK = "1"
+py -3.12 -m phone_assistant
+```
+
+## 4. Environment variables
+
+- **`PHONE_ASSISTANT_MOCK`**: `1` or `0`. A value of `1` replaces LLM and ASR with mocks, forces local-only, and does not start the ASR worker.
+- **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without a window, for tests and CI.
+- **`LOCALAPPDATA`**: the system default. It determines the default data directory.
+
+## 5. Configuration
+
+- Defaults live in `config/default.yaml`, which is under version control. Editing it affects every user.
+- User overrides live in `%LOCALAPPDATA%\AIPhoneAssistant\config.yaml` and are deep-merged with the defaults. Write only the keys you want to override. Saving from the Settings window writes this file.
+- The key reference is section 9.1 of [Contracts](Contracts).
+
+Example: fully offline
+
+```yaml
+app:
+  local_only: true
+suggest:
+  provider: local
+```
+
+Store the cloud API key in Windows Credential Manager. Nothing is written to a file:
+
+```powershell
+py -3.12 -c "from phone_assistant.settings import set_secret; set_secret('phone_assistant_cloud_api_key', input('API key: '))"
+```
+
+You can also enter it in the Settings window. To use a different cloud provider, point `llm.cloud_base_url` at any OpenAI-compatible endpoint.
+
+## 6. Data directory
+
+```powershell
+# Open the data directory
+explorer "$env:LOCALAPPDATA\AIPhoneAssistant"
+
+# Follow the log
+Get-Content "$env:LOCALAPPDATA\AIPhoneAssistant\logs\phone_assistant.log" -Tail 50 -Wait
+
+# Re-trigger the first-run wizard (delete the voice profile)
+Remove-Item "$env:LOCALAPPDATA\AIPhoneAssistant\speaker_profile.npy"
+
+# Reset all user data (irreversible)
+Remove-Item -Recurse -Force "$env:LOCALAPPDATA\AIPhoneAssistant"
+```
+
+## 7. Tests
+
+```powershell
+.\scripts\test.ps1                                        # full suite
+
+# Manual run when dependencies are already installed
+$env:PHONE_ASSISTANT_MOCK = "1"; $env:QT_QPA_PLATFORM = "offscreen"
+py -3.12 -m pytest                                        # all
+py -3.12 -m pytest tests/test_memory.py                   # one file
+py -3.12 -m pytest -k clarification                       # filter by name
+py -3.12 -m pytest tests/integration                      # integration only
+py -3.12 -m pytest -x -vv                                 # stop on first failure, verbose
+```
+
+Test strategy and acceptance criteria are in [TESTING.md](TESTING.md).
+
+## 8. Lint
+
+`pyproject.toml` configures ruff with line length 100 and target py312, but ruff is not in the dev extra and must be installed separately:
+
+```powershell
+py -3.12 -m pip install ruff
+py -3.12 -m ruff check src tests
+py -3.12 -m ruff format --check src tests
+```
+
+## 9. ASR evaluation
+
+1. Put labeled WAV files, 16 kHz mono, in `eval/samples/`. The directory is gitignored; do not commit real recordings.
+2. Write `eval/samples/manifest.jsonl`, one object per line: `{"audio": "hr_sample.wav", "reference": "what is your expected salary range"}`.
+3. Run:
+
+```powershell
+py -3.12 eval/run_eval.py                  # local Whisper
+py -3.12 eval/run_eval.py --use-mock       # exercise the script path
+py -3.12 eval/run_eval.py --samples-dir D:\my_samples
+```
+
+The output is JSON with `average_wer` and a row per sample.
+
+## 10. Packaging and release
+
+```powershell
+.\scripts\build.ps1                         # produces dist/phone-assistant/phone-assistant.exe
+iscc packaging/installer.iss                # produces dist/AIPhoneAssistant-Setup.exe
+```
+
+- PyInstaller spec: `packaging/phone_assistant.spec`. The build is onedir, has no console window, and bundles `config/default.yaml` as `config/`.
+- A new release must update the version in three places: `pyproject.toml`, `src/phone_assistant/__init__.py`, and `packaging/installer.iss`.
+- The build does not include the faster-whisper model or Ollama. The user has to provide those. See section 2.
+
+## 11. Troubleshooting
+
+**`No module named pytest`.** Dev dependencies are not installed. Run `py -3.12 -m pip install -e ".[dev]"`.
+
+**Captions always show the same line, "What is your expected salary range?"** Mock ASR is active. Either `PHONE_ASSISTANT_MOCK=1` is set, or local Whisper failed to initialize. Check that `[asr]` is installed and CUDA is available.
+
+**Self-check says Ollama is unreachable.** Run `ollama serve` and confirm `llm.ollama_base_url`.
+
+**Global hotkeys do nothing.** Another program may own the same chord. Change it in the `hotkeys` section of `config.yaml`.
+
+**Sound check reports clipping.** Lower the phone speaker volume, or move the phone farther away. 20–30 cm is a good distance.
+
+**`.ps1` scripts will not run.** Run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.

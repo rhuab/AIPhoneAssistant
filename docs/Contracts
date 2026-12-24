@@ -1,0 +1,388 @@
+# Module contracts
+
+This document defines the interfaces modules must honor. Changing any signature, field, or meaning listed here requires updating every caller and test, and this document, in the same change.
+
+General conventions:
+
+- Audio samples are `numpy.ndarray`, `float32`, mono, range `[-1, 1]`, at the rate given by `audio.sample_rate` (default 16000).
+- Timestamps are milliseconds (`int`), relative to the start of the current audio segment.
+- Confidence is a `float` in `[0, 1]`.
+- Configuration is passed as a `dict`, the return value of `load_config()`. A module reads only its own section.
+
+## 1. Call events (`call/events.py`)
+
+This is the only channel from the business layer to the UI. `CallSession` pushes events through `on_event: Callable[[CallEvent], None]`. The callback may run on a non-Qt thread, so the consumer must hop onto the UI thread itself (see `ui/bridge.py`).
+
+```python
+@dataclass
+class CallEvent:
+    kind: str
+    payload: Any
+```
+
+Event kinds:
+
+- `session_started`, payload `{"session_id": str, "recording": str}`. Fires after `CallSession.start()` succeeds.
+- `session_stopped`, payload `{"session_id": str, "recording": str | None}`. Fires after `CallSession.stop()`.
+- `transcript`, payload `TranscriptLine`. Fires for every non-empty ASR result, both partial and final.
+- `translation`, payload `TranslationLine`. Fires after a final line is translated.
+- `clarification`, payload `ClarificationPayload`. Fires when a final line has low-confidence words or key facts.
+- `suggestion`, payload `SuggestionPayload`. Fires for an HR question, or a regenerate request.
+- `status`, payload `StatusPayload`. Fires for every audio chunk, and after each pipeline step.
+
+Dataclasses:
+
+```python
+class SpeakerRole(str, Enum): HR = "hr"; ME = "me"; UNKNOWN = "unknown"
+
+WordSpan(text: str, start_ms: int, end_ms: int, confidence: float)
+
+TranscriptLine(line_id: str, speaker: SpeakerRole, text_en: str,
+               is_partial: bool, words: list[WordSpan] = [])
+
+TranslationLine(line_id: str, text_zh: str, uncertain_tokens: list[str] = [])
+
+SuggestionPayload(question_en: str, replies_en: list[str], keywords: list[str],
+                  memory_ids: list[int], basis_summaries: list[str])
+
+ClarificationPayload(line_id: str, uncertain_text: str, candidates: list[str],
+                     ask_repeat_en: str | None = None)
+
+StatusPayload(mic_level: float = 0.0, asr_latency_ms: float | None = None,
+              translate_latency_ms: float | None = None, suggest_latency_ms: float | None = None,
+              asr_provider: str = "local", translate_provider: str = "local",
+              suggest_provider: str = "cloud", local_only: bool = False, extra: dict = {})
+```
+
+Semantics:
+
+- Consecutive partials of the same utterance share one `line_id`. The matching final gets a new `line_id`.
+- `TranslationLine.line_id` and `ClarificationPayload.line_id` must equal the `line_id` of the corresponding final `TranscriptLine`.
+- `SuggestionPayload.memory_ids` may contain only IDs of memory items whose status is `confirmed`.
+- A latency field of `None` in `StatusPayload` means "not measured this time".
+
+## 2. Session orchestration (`call/`)
+
+```python
+class CallSession:
+    def __init__(self, config, store: CallStore, recordings_dir: Path,
+                 transcription: TranscriptionService, translation: TranslationService,
+                 suggestion: SuggestionService, clarification: ClarificationService,
+                 speaker_identifier: SpeakerIdentifier, on_event: EventHandler) -> None
+    session_id: str | None                 # read-only property
+    def start(self) -> str                  # idempotent: returns the current session_id if already running
+    def stop(self) -> None                  # idempotent
+    def set_speaker_override(self, role: SpeakerRole) -> None
+    def clear_speaker_override(self) -> None
+    def request_regenerate(self) -> None    # regenerate the suggestion for the latest final HR line
+```
+
+```python
+class CallStore:
+    def __init__(self, db_path: Path, recordings_dir: Path) -> None
+    def start_session(self) -> str
+    def end_session(self, session_id: str, recording_path: str | None) -> None
+    def save_transcript(self, session_id: str, line: TranscriptLine) -> None   # final lines only
+    def save_translation(self, session_id: str, line: TranslationLine) -> None
+    def save_suggestion(self, session_id: str, suggestion: SuggestionPayload) -> None
+    def list_lines(self, session_id: str) -> list[dict]
+        # keys: line_id, speaker, text_en, text_zh, is_partial, metadata_json; insertion order
+    def list_sessions(self) -> list[dict]
+        # keys: id, started_at, ended_at, recording_path; newest started_at first
+```
+
+## 3. Audio capture (`capture/`)
+
+```python
+AudioCallback = Callable[[np.ndarray, float], None]   # (chunk, rms_level)
+
+class MicrophoneCapture:
+    def __init__(self, sample_rate: int, channels: int, device: int | None = None)
+    def start(self, callback: AudioCallback) -> None
+    def stop(self) -> None
+
+@dataclass
+class AudioSegment: samples: np.ndarray; start_frame: int; end_frame: int
+
+class AudioSegmenter:
+    def __init__(self, sample_rate: int, segment_silence_ms: int, clause_silence_ms: int)
+    def feed(self, chunk: np.ndarray) -> list[tuple[AudioSegment, bool]]
+        # bool = is_clause: True means a short pause cut a clause (used as partial);
+        # False means a long pause cut a full utterance (used as final)
+
+class AudioRecorder:
+    def __init__(self, directory: Path, sample_rate: int)
+    def start(self, session_id: str) -> str     # returns the target wav path
+    def write(self, chunk: np.ndarray) -> None
+    def stop(self) -> str | None                # flush to disk and return the path
+
+def run_sound_check(seconds=3.0, sample_rate=16000, device=None) -> SoundCheckResult
+SoundCheckResult(ok: bool, peak_level: float, message: str)
+```
+
+## 4. Speaker identification (`speaker/`)
+
+```python
+class SpeakerIdentifier:
+    def __init__(self, enrollment_path: Path)   # load the file if it exists
+    def enroll(self, audio_path: Path) -> None  # accepts .wav or .npy; result is saved to enrollment_path
+    def identify(self, samples: np.ndarray) -> SpeakerRole   # returns HR if not enrolled
+```
+
+## 5. Transcription (`transcription/`)
+
+### 5.1 ASR provider protocol
+
+Every ASR provider (`local_whisper`, `cloud`, `mock`) must satisfy this duck-typed protocol:
+
+```python
+class AsrProvider(Protocol):
+    name: str                                    # "local" | "cloud" | "mock"
+    def transcribe(self, samples: np.ndarray, is_final: bool) -> AsrResult
+
+AsrWord(text: str, start_ms: int, end_ms: int, confidence: float)
+AsrResult(text: str, words: list[AsrWord], is_partial: bool = False)
+```
+
+- `AsrResult.is_partial` must equal `not is_final`.
+- Silence or empty content returns `text=""`. It must not raise.
+- Network and model errors are raised. `TranscriptionService` owns fallback.
+
+### 5.2 TranscriptionService
+
+```python
+class TranscriptionService:
+    def __init__(self, config, local_provider=None, cloud_provider=None,
+                 hotwords: list[str] | None = None,
+                 worker: TranscriptionWorkerSupervisor | None = None)
+    active_provider: str                         # name of the provider actually in use
+    def set_hotwords(self, hotwords: list[str]) -> None
+    def transcribe(self, samples, is_final: bool) -> AsrResult
+    def retranscribe_segment(self, samples, context: str) -> AsrResult   # used by review; forced final
+```
+
+Fallback rule: when the primary provider raises, use `mock` if `app.local_only` is true or `asr.fallback` is empty; otherwise switch to `asr.fallback`.
+
+### 5.3 ASR worker process protocol
+
+```python
+WorkerRequest(request_id: str, samples: np.ndarray, is_final: bool, hotwords: list[str])
+WorkerResponse(request_id: str, result: dict, error: str | None = None)
+    # result keys: text: str, is_partial: bool, words: list[{text, start_ms, end_ms, confidence}]
+
+class TranscriptionWorkerSupervisor:
+    def start(self) -> None              # idempotent
+    def restart_if_needed(self) -> None
+    def submit(self, request: WorkerRequest) -> None   # restarts automatically if the process is gone
+    def poll(self) -> WorkerResponse | None            # non-blocking
+    def stop(self) -> None
+```
+
+- Putting `None` on the request queue means shut down.
+- The caller must match responses by `request_id` and drop responses that do not match.
+- Every object that crosses the process boundary must be picklable, because the `spawn` context is used.
+
+### 5.4 Confidence helpers
+
+```python
+apply_confidence_markup(words: list[WordSpan], threshold: float) -> list[str]  # words below the threshold
+markup_text(text: str, uncertain_words: list[str]) -> str                      # replace each word with "[word?]"
+```
+
+## 6. LLM (`llm/`)
+
+```python
+LLMMessage(role: str, content: str)          # role: "system" | "user" | "assistant"
+
+class LLMProvider:
+    name: str
+    def stream_chat(self, messages: list[LLMMessage], model: str,
+                    temperature: float = 0.2) -> Iterator[str]   # subclasses must implement
+    def chat(self, messages, model, temperature=0.2) -> str      # default: join stream_chat
+```
+
+Provider rules:
+
+- `stream_chat` yields text deltas. It must not yield an empty string.
+- HTTP failures must raise, for example `httpx.HTTPStatusError`. Returning an empty result to hide a failure is not allowed.
+- The API key is passed only through the constructor. A provider must not read config or credentials itself.
+
+```python
+class LLMRouter:
+    def __init__(self, primary: LLMProvider, fallback: LLMProvider | None,
+                 local_only: bool, timeout_ms: int)
+    active_provider: str
+    def stream_chat(self, messages, model: str, fallback_model: str | None = None) -> Iterator[str]
+    def chat(self, messages, model: str, fallback_model: str | None = None) -> str
+```
+
+- If the primary raises or exceeds `timeout_ms`, and a fallback exists and `local_only` is false, retry the fallback with `fallback_model or model`.
+- When `local_only=True`, the caller (`bootstrap`) must ensure that neither `primary` nor `fallback` is a cloud provider.
+
+## 7. Business services
+
+```python
+class TranslationService:
+    def __init__(self, router: LLMRouter, config)
+    active_provider: str
+    def translate(self, text_en: str, uncertain_words: list[str] | None = None) -> str
+
+class SuggestionService:
+    def __init__(self, router: LLMRouter, config, retriever: MemoryRetriever)
+    active_provider: str
+    def suggest(self, question_en: str) -> SuggestionPayload
+
+class ClarificationService:
+    def analyze(self, line: TranscriptLine, threshold: float = 0.55) -> ClarificationPayload | None
+
+class ReviewService:
+    def __init__(self, store: CallStore, memory_repository: MemoryRepository,
+                 transcription: TranscriptionService)
+    def review_session(self, session_id: str, rerecord_samples=None) -> ReviewResult
+    def persist_suggestions(self, suggestions: list[MemoryItem]) -> list[int]
+
+ReviewResult(session_id: str, key_facts: list[str], transcript_diffs: list[str],
+             memory_suggestions: list[MemoryItem])
+```
+
+For suggestion generation, the model must return JSON. `SuggestionService` extracts the first `{...}` from the output and parses it:
+
+```json
+{"replies": ["..."], "keywords": ["..."], "basis_summaries": ["..."]}
+```
+
+If parsing fails, use safe defaults. The failure must not propagate as an exception into `CallSession`.
+
+## 8. Memory (`memory/`)
+
+```python
+class MemoryLayer(str, Enum): PROFILE, EXPERIENCE, PREFERENCE, JOB_CONTEXT, CALL
+class MemoryStatus(str, Enum): PENDING, CONFIRMED, SUPERSEDED
+
+MemoryItem(id: int | None, layer: MemoryLayer, title: str, content: str, source: str,
+           status: MemoryStatus, tags: list[str], vector: list[float] | None = None)
+
+class MemoryRepository:
+    def upsert(self, item: MemoryItem) -> int          # insert when id is None, otherwise update
+    def list(self, status: MemoryStatus | None = None) -> list[MemoryItem]   # id descending
+    def get(self, item_id: int) -> MemoryItem | None
+    def search_fts(self, query: str, limit: int = 10) -> list[MemoryItem]   # return [] on FTS5 syntax errors
+
+class MemoryRetriever:
+    def retrieve_for_question(self, question: str, limit: int = 3) -> list[MemoryItem]
+        # confirmed items only; CALL layer excluded; PROFILE layer first
+
+class MemoryImporter:
+    def import_text(self, text: str, source: str, layer=MemoryLayer.EXPERIENCE) -> list[int]
+    def import_file(self, path: Path, layer=MemoryLayer.EXPERIENCE) -> list[int]
+        # every imported item is PENDING
+
+class MemoryApprovalService:
+    def confirm(self, item_id: int) -> None
+    def reject(self, item_id: int) -> None              # set SUPERSEDED
+    def list_pending(self) -> list[MemoryItem]
+    def list_all(self) -> list[MemoryItem]
+
+class GlossaryService:
+    def add_term(self, term: str, note: str = "") -> int   # JOB_CONTEXT + tags ["glossary","hotword"], CONFIRMED immediately
+    def hotwords(self) -> list[str]
+```
+
+Hard rule: no code path may create or update a memory item to `CONFIRMED`, except `MemoryApprovalService.confirm` and `GlossaryService.add_term`, which is an explicit user action.
+
+## 9. Settings (`settings/`)
+
+```python
+load_config(user_override_dir: str | None = None) -> dict
+    # deep-merge default.yaml with <data_dir>/config.yaml, and set app.resolved_data_dir
+save_user_config(config: dict, data_dir: Path) -> None
+    # persist only the nine sections app/audio/asr/translate/suggest/llm/recording/privacy/hotkeys
+
+get_secret(name) -> str | None; set_secret(name, value) -> None; delete_secret(name) -> None
+    # keyring service name is fixed as "phone_assistant"
+
+run_self_check(config, data_dir: Path) -> SelfCheckResult
+SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
+    # ok=False only for blocking problems (microphone, data directory); everything else goes in warnings
+```
+
+### 9.1 Config schema (`config/default.yaml`)
+
+**`app`**
+
+- `host_data_dir` (`str` or null): override the data directory.
+- `local_only` (`bool`): forbid every cloud call.
+
+**`audio`**
+
+- `sample_rate` (`int`), `channels` (`int`), `device` (`int` or null): capture parameters.
+- `segment_silence_ms` and `clause_silence_ms` (`int`): silence thresholds for a full utterance and a clause.
+
+**`asr`**
+
+- `provider` and `fallback` (`local`, `cloud`, or `mock`): primary and fallback ASR.
+- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters.
+- `confidence_threshold` (`float`): low-confidence threshold.
+
+**`translate` and `suggest`**
+
+- `provider` and `fallback` (`local` or `cloud`): primary and fallback LLM.
+- `timeout_ms`, `local_model`, `cloud_model`: timeout and model names.
+
+**`llm`**
+
+- `ollama_base_url` and `cloud_base_url` (`str`): OpenAI-compatible endpoints.
+- `cloud_api_key_credential` (`str`): credential name in keyring, not the secret itself.
+
+**`recording`**
+
+- `enabled` (`bool`): whether recording is on.
+- `auto_delete_days` (`int`): `0` means never auto-delete.
+
+**`privacy`**
+
+- `show_recording_notice` (`bool`): whether to show the recording notice.
+
+**`hotkeys`**
+
+- `regenerate`, `shorter`, `repeat_request`, `i_am_speaking` (`str`): chords in `keyboard` library syntax.
+
+A new config key must, in the same change, get a default in `default.yaml`, land inside a section that `save_user_config` writes, and be listed in this section.
+
+## 10. UI contract (`ui/`)
+
+```python
+class EventBridge(QObject):
+    event_emitted = Signal(object)              # payload is a CallEvent
+    def emit_event(self, event: CallEvent) -> None   # safe to call from any thread
+
+class CallWindow(QWidget):
+    start_button, stop_button: QPushButton
+    regenerate_requested, repeat_requested, shorter_requested, me_speaking_requested: Signal
+    def handle_transcript(self, line: TranscriptLine) -> None
+    def handle_translation(self, line: TranslationLine) -> None
+    def handle_suggestion(self, payload: SuggestionPayload) -> None
+    def handle_clarification(self, payload: ClarificationPayload) -> None
+    def handle_status(self, payload: StatusPayload) -> None
+
+class HotkeyManager:
+    def __init__(self, bindings: dict[str, str])       # keys are action names from the hotkeys section
+    def bind(self, action: str, handler: Callable[[], None]) -> None
+    def clear(self) -> None
+```
+
+`handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services.
+
+## 11. Persistence schema (`data.db`)
+
+**`call_sessions`**, owned by `CallStore`. Columns: `id` (text primary key), `started_at`, `ended_at`, `recording_path`.
+
+**`call_lines`**, owned by `CallStore`. Columns: `session_id` (foreign key), `line_id`, `speaker`, `text_en`, `text_zh`, `is_partial`, `metadata_json` (`{"words": [...]}`).
+
+**`call_suggestions`**, owned by `CallStore`. Columns: `session_id` (foreign key), `question_en`, `payload_json` (serialized `SuggestionPayload`).
+
+**`memory_items`**, owned by `MemoryRepository`. Columns: `id` (primary key), `layer`, `title`, `content`, `source`, `status`, `tags_json`, `vector_json`, `updated_at`.
+
+**`memory_fts`**, owned by `MemoryRepository`. An FTS5 external-content table indexing `title`, `content`, and `tags_json`.
+
+Only the owner of a table may write it. Other modules must go through the owner's public methods.

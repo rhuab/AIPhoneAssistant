@@ -1,0 +1,185 @@
+# Technical design
+
+This document explains the implementation of each function. Module boundaries are in [ARCHITECTURE.md](ARCHITECTURE.md). Interface signatures are in [Contracts](Contracts). Open defects and unfinished work are tracked in [ROADMAP.md](ROADMAP.md).
+
+## 1. Startup and composition (`__main__.py`, `bootstrap.py`)
+
+Startup order:
+
+1. `__main__.main()` calls `multiprocessing.freeze_support()` (required for `spawn` children after a PyInstaller build), then `build_app()`.
+2. `load_config()` merges configuration and resolves the data directory.
+3. `setup_logging()` writes both to `logs/phone_assistant.log` and to the console.
+4. `run_self_check()` runs the startup self-check (today the result is only shown in the wizard).
+5. Construct `MemoryRepository` and the services on top of it (retrieval, glossary, import, approval).
+6. Build one `LLMRouter` each for translation and suggestions (see section 6).
+7. Build ASR: mock mode uses `MockAsrProvider` and does not start a worker; otherwise construct `TranscriptionWorkerSupervisor`, and pass glossary hotwords into `TranscriptionService`.
+8. Construct `CallStore`, `EventBridge`, and `CallSession`, injecting `bridge.emit_event` as `on_event`.
+9. Create `QApplication`. If `speaker_profile.npy` is missing, run `SetupWizard` modally.
+10. Create `MainWindow`, which shows the always-on-top `CallWindow` and binds hotkeys.
+
+The environment variable `PHONE_ASSISTANT_MOCK=1` replaces every LLM and ASR with a mock and forces `local_only`. It is used by tests and for demos without a GPU.
+
+## 2. First-run wizard (`ui/setup_wizard/`)
+
+A `QWizard` with three pages:
+
+- **Environment check.** Calls `run_self_check` synchronously when the page is constructed, and shows `messages + warnings`.
+- **Sound check.** A button runs `run_sound_check(device=audio.device)` and shows the result.
+- **Voice enrollment.** Writes `speaker_profile.npy`.
+
+`run_sound_check` records with blocking `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
+
+## 3. Audio capture and segmentation (`capture/`)
+
+### 3.1 Capture
+`MicrophoneCapture` opens a `sounddevice.InputStream` (float32, 16 kHz, mono; block size chosen by the driver). Each callback copies the block, computes RMS as `level`, and hands both to `CallSession._on_audio_chunk`.
+
+### 3.2 Segmentation algorithm
+`AudioSegmenter.feed()` walks the buffer sample by sample:
+
+- `|x| < 0.01` counts as silence and increments `silence_frames`; otherwise the counter resets and `had_voice` is set.
+- After voice, once silence reaches `clause_silence_ms` (default 350 ms), a segment is cut and marked **clause** (`is_clause=True`), used as a partial.
+- After voice, once silence reaches `segment_silence_ms` (default 600 ms), a segment is cut and marked **segment** (`is_clause=False`), used as a final.
+- A buffer shorter than 0.2 seconds is not cut (`_cut` returns `None`).
+- Every cut clears the buffer and resets `had_voice`.
+
+### 3.3 Recording
+`AudioRecorder` keeps every chunk in an in-memory list and writes `recordings/<session_id>.wav` in one go on `stop()`.
+
+## 4. Call session pipeline (`call/session.py`)
+
+`CallSession` orchestrates the live path:
+
+```
+_on_audio_chunk(chunk, level)
+ ├─ recorder.write(chunk)
+ ├─ emit status(mic_level)
+ └─ for (segment, is_clause) in segmenter.feed(chunk):
+      _process_segment(segment, is_clause)
+          ├─ transcription.transcribe(samples, is_final = not is_clause)   → record asr_latency
+          ├─ return if the text is empty
+          ├─ speaker = force_speaker or speaker_identifier.identify(samples)
+          ├─ line_id: partial reuses _last_partial_id; final gets a new uuid
+          ├─ persist only finals: store.save_transcript
+          ├─ emit transcript
+          ├─ partials stop here
+          ├─ uncertain = apply_confidence_markup(words, asr.confidence_threshold)
+          ├─ translation.translate(text_en, uncertain) → store.save_translation → emit translation
+          ├─ clarification.analyze(line) → emit clarification (if any)
+          └─ speaker == HR and text ends with "?" → _run_suggestion(text_en)
+                 └─ suggestion.suggest → store.save_suggestion → emit suggestion
+```
+
+- `start()`: create the session record, start recording, then open the microphone. `stop()`: close the microphone, write the recording, then set the session end time. Both are idempotent.
+- `request_regenerate()`: load the latest final HR line from the store and regenerate the suggestion.
+- `set_speaker_override(ME)`: force every following line to ME until `clear_speaker_override()`.
+
+## 5. Speaker identification (`speaker/`)
+
+Feature: `rfft` of the whole segment, take the first 8 magnitude bins, L2-normalize. Decision: cosine similarity `> 0.92` against the enrolled feature means ME, otherwise HR. With no enrollment, every segment is HR.
+
+## 6. LLM routing (`llm/`)
+
+### 6.1 Providers
+- `OpenAICompatibleProvider`: `POST {base_url}/chat/completions` with `stream=true`. Parses SSE lines with a `data: ` prefix, stops at `[DONE]`, and yields `choices[0].delta.content`. Adds `Authorization: Bearer` when an API key is present. The httpx timeout is 60 seconds.
+- `OllamaProvider`: subclass of the above, `api_key=None`, `name="ollama"`, pointed at Ollama's OpenAI-compatible `/v1` endpoint.
+- `MockLLMProvider`: returns a fixed Chinese string when the prompt contains `Translate`; otherwise returns fixed suggestion JSON.
+
+### 6.2 Router assembly (`bootstrap._build_llm_router`)
+
+When `provider` is `local`, the primary is Ollama. If local-only is off, the fallback is the cloud; if local-only is on, there is no fallback.
+
+When `provider` is anything else, including `cloud`, the primary is the cloud. If local-only is off, the fallback is Ollama; if local-only is on, there is no fallback.
+
+### 6.3 Timeout
+`LLMRouter._with_timeout` checks elapsed time before taking the next chunk, and raises `TimeoutError` once `timeout_ms` is exceeded, which triggers fallback.
+
+## 7. Transcription (`transcription/`)
+
+### 7.1 Local Whisper
+`LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel(local_model, device="cuda", compute_type, download_root=models/)`. Transcribe options: `language=en`, `beam_size=1`, `word_timestamps=True`, `vad_filter=True`. Word confidence comes from `word.probability`.
+
+### 7.2 Cloud ASR
+`CloudAsrProvider` converts samples to 16-bit PCM WAV and `POST`s `{cloud_base_url}/audio/transcriptions` with `model=whisper-1` and `response_format=verbose_json`. Word confidence is fixed at 0.85 because the API does not provide it.
+
+### 7.3 Worker subprocess
+`TranscriptionWorkerSupervisor` starts `_worker_loop` with `spawn`. The child constructs `LocalWhisperProvider` and loops `get → transcribe → put`; exceptions become `WorkerResponse.error`. `submit()` first calls `restart_if_needed()`, so the next submit after a dead process restarts it.
+
+`TranscriptionService._transcribe_via_worker` submits the request, then polls every 10 ms for up to 30 seconds, matching on `request_id`. An error response switches `active_provider` to `asr.fallback` and retries.
+
+### 7.4 Fallback
+When a direct provider call raises: if `local_only` is set or no fallback is configured, use mock; otherwise switch to the fallback.
+
+### 7.5 Confidence
+`apply_confidence_markup` returns words whose confidence is below the threshold (default 0.55). `markup_text` wraps those words as `[word?]` for the translation prompt.
+
+## 8. Translation (`translation/`)
+
+Prompt:
+
+```
+Translate the following HR interview English into concise Chinese. Keep [word?] markers as [听不清]. Do not add facts.
+
+<English with [word?] markers>
+```
+
+Models: primary `translate.local_model`, fallback `translate.cloud_model`. The service calls `router.chat` (streaming internally, returned as one string), strips whitespace, and copies `active_provider`.
+
+## 9. Reply suggestions (`suggestion/`)
+
+1. `MemoryRetriever.retrieve_for_question(question, limit=3)` fetches related memories.
+2. The prompt says to use only the confirmed memories listed below; if nothing fits, give a cautious generic answer and say that no direct experience was found. It asks for JSON (`replies` with 2–3 sentences, 3 `keywords`, `basis_summaries`), then appends the question and memories formatted as `[id] title\ncontent`.
+3. `router.chat`, primary model `suggest.cloud_model`, fallback `suggest.local_model`.
+4. `_parse_json`: regex from the first `{` to the last `}`, then `json.loads`. On failure return `{}` and fill a default reply.
+5. `memory_ids` come from the retrieval result, not from the model, so only confirmed items are cited.
+
+## 10. Clarification (`clarification/`)
+
+`ClarificationService.analyze(line, threshold=0.55)`:
+
+1. Collect low-confidence words as `uncertain`.
+2. If there are no low-confidence words and the text has no keyword (regex `salary|offer|date|name|range|$|\d+`), return `None`.
+3. `candidates` is the first 2 low-confidence words, with punctuation stripped.
+4. `ask_repeat_en` defaults to "Sorry, could you repeat that part?"; if the text contains salary, it becomes "Sorry, could you repeat the salary range?".
+
+## 11. Memory (`memory/`)
+
+### 11.1 Storage
+The `memory_items` table plus `memory_fts` (an FTS5 external-content table, `content_rowid='id'`). Every `upsert` inserts one FTS row.
+
+### 11.2 Retrieval
+`retrieve_for_question`: every confirmed PROFILE item comes first; then the question is tokenized (`[A-Za-z0-9\u4e00-\u9fff]+`, tokens longer than 2 characters) and joined with ` OR ` into an FTS query, ranked, taking `limit*3` rows. Results are merged, deduplicated, stripped of the CALL layer and of anything that is not confirmed, and cut to `limit`.
+
+### 11.3 Import
+`MemoryImporter.import_text` splits on blank lines, takes the first 80 characters of the first line as the title, and always stores items as `PENDING` in the default layer `EXPERIENCE`. `import_file` reads UTF-8 and ignores invalid characters. The UI accepts only `.txt` and `.md`.
+
+### 11.4 Approval and glossary
+`confirm` sets `CONFIRMED`; `reject` sets `SUPERSEDED`. `GlossaryService.add_term` creates a `CONFIRMED` JOB_CONTEXT item tagged `glossary` and `hotword`. `hotwords()` returns the titles of those items.
+
+## 12. Review (`review/`)
+
+`review_session(session_id, rerecord_samples=None)`:
+
+1. Load every line of the session and extract key facts from `text_en`: a number or amount (`\$?\d+k?`) or a date (`YYYY-MM-DD`) records the whole sentence; a weekday or month also records the whole sentence.
+2. If `rerecord_samples` is provided, call `retranscribe_segment` for a second pass and, if the text differs from the live transcript, record one diff.
+3. Take the first 5 facts and propose memory items in the `CALL` layer, `PENDING`, tagged `review`.
+
+`ReviewWindow` reviews the latest session, shows facts and diffs, and immediately `persist_suggestions` into the memory store (still PENDING; the user confirms them in the memory window).
+
+## 13. Settings and self-check (`settings/`)
+
+- `load_config`: read the packaged `config/default.yaml`. Resolve the data directory in the order `app.host_data_dir` → argument → `%LOCALAPPDATA%\AIPhoneAssistant`. If `<data_dir>/config.yaml` exists, deep-merge it (dicts merge recursively; other values replace). Finally set `app.resolved_data_dir`.
+- `save_user_config`: write only the nine known sections. YAML keeps non-ASCII text as-is.
+- Credentials: keyring, service `phone_assistant`, username equal to the credential name in config. On Windows this is Credential Manager.
+- `run_self_check`: `sd.query_devices()`, whether `ffmpeg` is on PATH, a write test in the data directory, and, when not in local-only mode, `GET {ollama}/api/tags` (1.5 second timeout).
+
+## 14. UI (`ui/`)
+
+- **EventBridge**: a `QObject` with `Signal(object)`. Business threads call `emit_event`; Qt queues delivery onto the main thread.
+- **MainWindow**: the Windows menu opens Call / Memory / Review / Settings. Events are dispatched by `event.kind` to `CallWindow.handle_*`. On close, if a session exists it asks for confirmation, then clears hotkeys and stops the session.
+- **CallWindow**: always on top. The left side is the English-plus-Chinese stream (`QTextEdit` appending HTML). The right side shows the question, suggestion list, keywords, basis, and clarification. The bottom row has Start / Stop and compact mode (hides the suggestion list and the basis).
+- **HotkeyManager**: registers global hotkeys with `keyboard.add_hotkey`.
+
+## 15. Evaluation script (`eval/run_eval.py`)
+
+Reads `eval/samples/manifest.jsonl` (one `{"audio": "...wav", "reference": "..."}` per line), transcribes each file with local Whisper (or `--use-mock`) in final mode, computes word-level Levenshtein WER (split on whitespace, lowercased), and prints JSON with the average and per-file results.
