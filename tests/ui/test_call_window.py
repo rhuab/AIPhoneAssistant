@@ -24,6 +24,20 @@ def test_start_button_turns_gray_while_recording(qtbot):
     assert not page.stop_button.isEnabled()
 
 
+def test_start_stays_disabled_until_asr_is_ready(qtbot):
+    # Call controls stay locked while the ASR model is still warming up.
+    page = CallPage()
+    qtbot.addWidget(page)
+    page.set_ready(False)
+    assert not page.start_button.isEnabled()
+    assert page.status_label.text() == "Loading ASR model…"
+    page.set_recording(False)
+    assert not page.start_button.isEnabled()
+    page.set_ready(True)
+    assert page.start_button.isEnabled()
+    assert page.status_label.text() == "Ready"
+
+
 def test_call_page_updates_translation_and_suggestion(qtbot):
     # Translation and suggestion payloads appear on the call page.
     page = CallPage()

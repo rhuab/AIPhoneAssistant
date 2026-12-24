@@ -132,6 +132,67 @@ def test_compact_mode_hides_navigation_and_keeps_call_usable(qtbot, tmp_path):
     assert not window._tabs.tabBar().isHidden()
 
 
+def test_warmup_blocks_features_until_asr_is_ready(qtbot, tmp_path):
+    # Process startup keeps every feature page locked until ASR warmup finishes.
+    repo = MemoryRepository(tmp_path / "data.db")
+    window = MainWindow(
+        call_session=_FakeSession(),  # type: ignore[arg-type]
+        bridge=EventBridge(),
+        call_page=CallPage(),
+        memory_page=MemoryPage(MemoryImporter(repo), MemoryApprovalService(repo)),
+        settings_page=SettingsPage(_config(), tmp_path),
+        review_page=ReviewPage(_FakeReview()),  # type: ignore[arg-type]
+        setup_page=SetupPage(_config(), tmp_path),
+        hotkeys=HotkeyManager({}),
+        features_ready=False,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    assert window.current_page() == "warmup"
+    window.show_page("call")
+    assert window.current_page() == "warmup"
+    assert not window._call_page.start_button.isEnabled()
+    assert not window._tabs.isEnabled()
+    window.set_asr_ready(True)
+    assert window.current_page() == "call"
+    assert window._call_page.start_button.isEnabled()
+    assert window._tabs.isEnabled()
+
+
+def test_warmup_failure_prompts_and_quits(qtbot, tmp_path, monkeypatch):
+    # After the final warmup failure the app shows an error and exits.
+    repo = MemoryRepository(tmp_path / "data.db")
+    window = MainWindow(
+        call_session=_FakeSession(),  # type: ignore[arg-type]
+        bridge=EventBridge(),
+        call_page=CallPage(),
+        memory_page=MemoryPage(MemoryImporter(repo), MemoryApprovalService(repo)),
+        settings_page=SettingsPage(_config(), tmp_path),
+        review_page=ReviewPage(_FakeReview()),  # type: ignore[arg-type]
+        setup_page=SetupPage(_config(), tmp_path),
+        hotkeys=HotkeyManager({}),
+        features_ready=False,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    prompts: list[str] = []
+    quit_called = {"value": False}
+
+    def _critical(_parent, _title, message):  # noqa: ANN001
+        prompts.append(message)
+        return QMessageBox.StandardButton.Ok
+
+    monkeypatch.setattr(QMessageBox, "critical", _critical)
+    app = QApplication.instance()
+    assert app is not None
+    monkeypatch.setattr(app, "quit", lambda: quit_called.__setitem__("value", True))
+    window.set_asr_ready(False, "ASR warmup failed after 3 attempts: cuda missing")
+    assert prompts == ["ASR warmup failed after 3 attempts: cuda missing"]
+    assert quit_called["value"] is True
+    assert window.current_page() == "warmup"
+    assert not window._call_page.start_button.isEnabled()
+
+
 def test_setup_blocks_other_pages_until_finished(qtbot, tmp_path):
     # First-run setup stays inside the main window and unlocks the call page on Finish.
     finished = {"called": False}

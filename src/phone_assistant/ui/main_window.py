@@ -4,7 +4,16 @@ import threading
 from collections.abc import Callable
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QMainWindow, QMessageBox, QStackedWidget, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QApplication,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from phone_assistant.call.events import CallEvent, SpeakerRole
 from phone_assistant.call.session import CallSession
@@ -38,6 +47,7 @@ class MainWindow(QMainWindow):
         hotkeys: HotkeyManager,
         needs_setup: bool = False,
         on_setup_finished: Callable[[], None] | None = None,
+        features_ready: bool = True,
     ) -> None:
         super().__init__()
         self._session = call_session
@@ -51,6 +61,7 @@ class MainWindow(QMainWindow):
         self._on_setup_finished = on_setup_finished
         self._hotkeys_bound = False
         self._setup_complete = not needs_setup
+        self._features_ready = features_ready
         self._compact = False
         self._always_on_top = True
         self._always_on_top_preference = True
@@ -61,7 +72,10 @@ class MainWindow(QMainWindow):
         self._wire_events()
         self._call_page.set_recording(False)
         self.set_always_on_top(True)
-        if needs_setup:
+        self._apply_features_ready()
+        if not self._features_ready:
+            self.show_page("warmup")
+        elif needs_setup:
             self.show_page("setup")
         else:
             self.show_page("call")
@@ -76,6 +90,8 @@ class MainWindow(QMainWindow):
         self._tabs.addTab(self._memory_page, "Memory")
         self._tabs.addTab(self._review_page, "Review")
         self._tabs.addTab(self._settings_page, "Settings")
+        self._warmup_page = self._build_warmup_page()
+        self._stack.addWidget(self._warmup_page)
         self._stack.addWidget(self._setup_page)
         self._stack.addWidget(self._tabs)
         layout.addWidget(self._stack)
@@ -96,7 +112,54 @@ class MainWindow(QMainWindow):
         self._hotkeys.bind("shorter", lambda: self._call_page.shorter_requested.emit())
         self._hotkeys.bind("i_am_speaking", lambda: self._session.set_speaker_override(SpeakerRole.ME))
 
+    def _build_warmup_page(self) -> QWidget:
+        page = QWidget(self)
+        layout = QVBoxLayout(page)
+        layout.addStretch()
+        self.warmup_label = QLabel("Loading ASR model…")
+        self.warmup_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.warmup_label.setWordWrap(True)
+        layout.addWidget(self.warmup_label)
+        layout.addStretch()
+        return page
+
+    def set_warmup_status(self, message: str) -> None:
+        self.warmup_label.setText(message or "Loading ASR model…")
+
+    def set_asr_ready(self, ready: bool, message: str = "") -> None:
+        if not ready:
+            detail = message or "ASR model warmup failed."
+            self.warmup_label.setText(detail)
+            QMessageBox.critical(self, "ASR warmup failed", detail)
+            app = QApplication.instance()
+            if app is not None:
+                app.quit()
+            else:
+                self.close()
+            return
+        self._features_ready = True
+        self.warmup_label.setText("ASR model ready.")
+        self._apply_features_ready()
+        if self._setup_complete:
+            self.show_page("call")
+        else:
+            self.show_page("setup")
+        if self.isVisible() and not self._hotkeys_bound:
+            self._wire_hotkeys()
+            self._hotkeys_bound = True
+
+    def _apply_features_ready(self) -> None:
+        self._call_page.set_ready(self._features_ready)
+        self._tabs.setEnabled(self._features_ready)
+        self._setup_page.setEnabled(self._features_ready)
+
     def show_page(self, name: str) -> None:
+        if not self._features_ready:
+            self._stack.setCurrentWidget(self._warmup_page)
+            return
+        if name == "warmup":
+            self._stack.setCurrentWidget(self._warmup_page)
+            return
         if name == "setup":
             self._stack.setCurrentWidget(self._setup_page)
             return
@@ -110,6 +173,8 @@ class MainWindow(QMainWindow):
         self._tabs.setCurrentIndex(index)
 
     def current_page(self) -> str:
+        if self._stack.currentWidget() is self._warmup_page:
+            return "warmup"
         if self._stack.currentWidget() is self._setup_page:
             return "setup"
         for name, index in _PAGE_INDEX.items():
@@ -118,7 +183,7 @@ class MainWindow(QMainWindow):
         return "call"
 
     def set_compact(self, enabled: bool) -> None:
-        if not self._setup_complete:
+        if not self._setup_complete or not self._features_ready:
             return
         self._compact = enabled
         self._call_page.set_compact(enabled)
@@ -158,12 +223,16 @@ class MainWindow(QMainWindow):
             self._memory_page.refresh()
 
     def _finish_setup(self) -> None:
+        if not self._features_ready:
+            return
         if self._on_setup_finished is not None:
             self._on_setup_finished()
         self._setup_complete = True
         self.show_page("call")
 
     def _start_call(self) -> None:
+        if not self._features_ready:
+            return
         try:
             session_id = self._session.start()
         except Exception:
@@ -193,7 +262,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:  # noqa: ANN001, N802
         super().showEvent(event)
-        if not self._hotkeys_bound:
+        if self._features_ready and not self._hotkeys_bound:
             self._wire_hotkeys()
             self._hotkeys_bound = True
 

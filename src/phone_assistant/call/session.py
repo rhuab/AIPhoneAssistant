@@ -80,8 +80,6 @@ class CallSession:
         self._last_partial_id: str | None = None
         self._last_status_emit = 0.0
         self._lock = threading.Lock()
-        self._asr_ready = threading.Event()
-        self._asr_ready.set()
 
     @property
     def session_id(self) -> str | None:
@@ -107,7 +105,6 @@ class CallSession:
             self._llm_queue = llm_queue
             recording_path = self._recorder.start(self._session_id)
             self._running = True
-            self._asr_ready.clear()
             self._pipeline_thread = threading.Thread(
                 target=self._pipeline_loop,
                 args=(audio_queue, llm_queue, segmenter),
@@ -119,12 +116,10 @@ class CallSession:
             )
             self._pipeline_thread.start()
             self._llm_thread.start()
-            threading.Thread(target=self._warmup_asr, name="asr-warmup", daemon=True).start()
             try:
                 self._mic.start(self._on_audio_chunk)
             except Exception:
                 self._running = False
-                self._asr_ready.set()
                 audio_queue.put(_STOP)
                 llm_queue.put(_STOP)
                 self._shutdown_workers(self._pipeline_thread, self._llm_thread)
@@ -214,7 +209,6 @@ class CallSession:
         llm_queue: queue.Queue[object],
         segmenter: AudioSegmenter,
     ) -> None:
-        self._asr_ready.wait(timeout=90)
         while True:
             item = audio_queue.get()
             pending = 1
@@ -353,16 +347,6 @@ class CallSession:
         if frames > 0:
             audio_queue.put(np.zeros(frames, dtype=np.float32))
 
-    def _warmup_asr(self) -> None:
-        warmup = getattr(self._transcription, "warmup", None)
-        try:
-            if callable(warmup):
-                warmup()
-        except Exception:
-            logger.exception("ASR warmup failed")
-        finally:
-            self._asr_ready.set()
-
     def _shutdown_workers(
         self,
         pipeline: threading.Thread | None,
@@ -372,7 +356,6 @@ class CallSession:
             pipeline.join(timeout=_PIPELINE_JOIN_S)
         if llm is not None:
             llm.join(timeout=_LLM_JOIN_S)
-        self._stop_transcription()
 
     def _join_shutdown(self, timeout: float) -> None:
         thread = self._shutdown_thread

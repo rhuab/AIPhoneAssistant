@@ -217,7 +217,7 @@ class _RestartableWorker:
         self._request_id = None
 
 
-def test_stop_allows_worker_restart_for_review_retranscribe(tmp_path: Path):
+def test_stop_keeps_warm_asr_worker_for_review_retranscribe(tmp_path: Path):
     worker = _RestartableWorker()
     config = _config()
     transcription = TranscriptionService(
@@ -235,12 +235,11 @@ def test_stop_allows_worker_restart_for_review_retranscribe(tmp_path: Path):
         session._on_audio_chunk(_silence(0.6), 0.0)
         session.wait_until_idle()
         session.stop()
-    assert worker.alive is False
-    assert worker.stops >= 1
+    # Keep the warmed ASR worker alive so the next Start does not reload the model.
+    assert worker.alive is True
     result = transcription.retranscribe_segment(np.ones(1600, dtype=np.float32) * 0.2, context="review")
     assert result.text == "review transcript"
     assert worker.alive is True
-    assert worker.starts >= 2
 
 
 def test_slow_asr_does_not_drop_recorded_audio(tmp_path: Path):
@@ -292,7 +291,6 @@ def test_backlogged_partials_transcribe_only_the_latest_snapshot(tmp_path: Path)
         patch.object(MicrophoneCapture, "stop", autospec=True),
     ):
         session.start()
-        assert session._asr_ready.wait(timeout=2)  # noqa: SLF001
         asr.calls = 0
         session._on_audio_chunk(_voice(1.6), 0.2)
         session.wait_until_idle()
@@ -375,3 +373,25 @@ def test_stop_returns_while_translation_is_still_running(tmp_path: Path):
     stopped = [event for event in events if event.kind == "session_stopped"]
     assert len(stopped) == 1
     assert store.list_sessions()[0]["ended_at"]
+
+
+def test_start_does_not_warmup_asr(tmp_path: Path):
+    # Start must not load the ASR model; warmup belongs only to process initialization.
+    calls = {"count": 0}
+
+    class _CountingTranscription(TranscriptionService):
+        def warmup(self) -> None:
+            calls["count"] += 1
+            super().warmup()
+
+    session, _store, _events = _build_session(
+        tmp_path,
+        transcription=_CountingTranscription(_config(), local_provider=MockAsrProvider()),
+    )
+    with (
+        patch.object(MicrophoneCapture, "start", autospec=True),
+        patch.object(MicrophoneCapture, "stop", autospec=True),
+    ):
+        session.start()
+        session.stop()
+    assert calls["count"] == 0

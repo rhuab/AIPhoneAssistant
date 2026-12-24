@@ -159,6 +159,8 @@ class TranscriptionService:
     def set_hotwords(self, hotwords: list[str]) -> None
     def transcribe(self, samples, is_final: bool) -> AsrResult
     def retranscribe_segment(self, samples, context: str) -> AsrResult   # used by review; forced final
+    def warmup(self) -> None                     # load the configured ASR path; raise on failure, no fallback
+    def stop(self) -> None
 ```
 
 Fallback rule: when the primary provider raises, use `mock` if `app.local_only` is true or `asr.fallback` is empty; otherwise switch to `asr.fallback`.
@@ -359,7 +361,10 @@ class EventBridge(QObject):
     def emit_event(self, event: CallEvent) -> None   # safe to call from any thread
 
 class MainWindow(QMainWindow):
-    def show_page(self, name: str) -> None      # "setup" | "call" | "memory" | "review" | "settings"
+    def show_page(self, name: str) -> None      # "warmup" | "setup" | "call" | "memory" | "review" | "settings"
+    def set_warmup_status(self, message: str) -> None
+    def set_asr_ready(self, ready: bool, message: str = "") -> None
+        # ready=False shows an error dialog and exits the process
     def set_compact(self, enabled: bool) -> None
     def set_always_on_top(self, enabled: bool) -> None
 
@@ -373,6 +378,7 @@ class CallPage(QWidget):
     def handle_suggestion(self, payload: SuggestionPayload) -> None
     def handle_clarification(self, payload: ClarificationPayload) -> None
     def handle_status(self, payload: StatusPayload) -> None
+    def set_ready(self, ready: bool) -> None
     def set_recording(self, recording: bool) -> None
 
 class HotkeyManager:
@@ -383,7 +389,7 @@ class HotkeyManager:
 
 `handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services. They must still run when another page is visible.
 
-`MainWindow.show_page("setup")` is used only until first-run setup completes. After that, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
+`MainWindow.show_page("warmup")` is shown on process start until ASR warmup succeeds. While warmup is incomplete, `show_page` keeps the warmup page visible and Start stays disabled. `set_asr_ready(False, message)` shows `message` and exits. `MainWindow.show_page("setup")` is used only until first-run setup completes. After that, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
 
 ## 11. Persistence schema (`data.db`)
 

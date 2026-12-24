@@ -10,3 +10,8 @@ class EventBridge(QObject):
 
     def emit_event(self, event: CallEvent) -> None:
         self.event_emitted.emit(event)
+
+
+class WarmupBridge(QObject):
+    progress = Signal(str)
+    finished = Signal(bool, str)

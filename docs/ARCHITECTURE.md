@@ -60,7 +60,7 @@ flowchart TD
 
 ## 2. Module responsibilities and boundaries
 
-**`bootstrap.py`** is the composition root. It loads config, constructs every service and page, injects them into `MainWindow`, and returns the application bundle. Its public entry is `build_app()`.
+**`bootstrap.py`** is the composition root. It loads config, constructs every service and page, injects them into `MainWindow`, starts ASR warmup on a background thread, and returns the application bundle. Its public entry is `build_app()`. Warmup happens only at process start, retries at most twice after a failure, and exits after a final failure. Feature pages stay locked until warmup succeeds.
 
 **`call/`** owns the call session lifecycle, pipeline orchestration, event types, and session persistence. Public API: `CallSession`, `CallStore`, and the event dataclasses.
 
@@ -137,7 +137,7 @@ sequenceDiagram
 - **Audio thread.** The `sounddevice.InputStream` callback writes the chunk to disk, throttles mic-level status, and enqueues the chunk. It does not run ASR or LLM.
 - **Pipeline thread.** Coalesces queued chunks, segments speech, runs ASR, and emits English partial/final transcripts. While speech continues it emits a partial about every 500 ms. When the queue is behind, stale partials are skipped.
 - **LLM thread.** Translates final lines and generates suggestions so a slow model cannot stall recording.
-- **Stop.** `stop()` closes the microphone and recording immediately and hands worker shutdown to a background thread, so the Qt main thread stays responsive.
+- **Stop.** `stop()` closes the microphone and recording immediately and hands pipeline/LLM shutdown to a background thread, so the Qt main thread stays responsive. The ASR worker stays loaded between calls.
 - **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread. Call-page updates continue while another page is visible.
 - **ASR subprocess.** A `multiprocessing` context using `spawn` talks over two queues, so a GPU or model crash stays out of the main process.
 - **Global hotkeys.** The `keyboard` library invokes callbacks on its own hook thread.

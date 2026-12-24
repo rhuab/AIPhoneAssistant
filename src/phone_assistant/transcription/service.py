@@ -32,6 +32,7 @@ class TranscriptionService:
         self._local_init_failed = False
         self._asr_lock = threading.Lock()
         self._pending_responses: dict[str, object] = {}
+        self._warmed = False
         if local_provider is not None:
             self._providers["local"] = local_provider
         else:
@@ -60,6 +61,7 @@ class TranscriptionService:
         self._hotwords = hotwords
 
     def stop(self) -> None:
+        self._warmed = False
         if self._worker is None:
             return
         stop = getattr(self._worker, "stop", None)
@@ -67,13 +69,23 @@ class TranscriptionService:
             stop()
 
     def warmup(self) -> None:
+        if self._warmed and (self._worker is None or self._worker_is_alive()):
+            return
         if self._worker is not None:
             start = getattr(self._worker, "start", None)
             if callable(start):
                 start()
         # Non-silent audio forces the final path to load word alignment before the first utterance.
         tone = (0.1 * np.sin(np.linspace(0, 40 * np.pi, 6400, dtype=np.float32))).astype(np.float32)
-        self.transcribe(tone, is_final=True, timeout_s=90)
+        with self._asr_lock:
+            self._restore_primary_if_possible()
+            self._transcribe_current(tone, is_final=True, timeout_s=90, allow_fallback=False)
+        expected = self._configured_primary_name()
+        if expected == "local" and self.active_provider != "local":
+            raise RuntimeError(f"ASR warmup fell back to {self.active_provider}")
+        if self._worker is not None and expected == "local" and not self._worker_is_alive():
+            raise RuntimeError("ASR worker is not running after warmup")
+        self._warmed = True
 
     def transcribe(self, samples: np.ndarray, is_final: bool, timeout_s: float = 30) -> AsrResult:
         with self._asr_lock:
@@ -114,9 +126,17 @@ class TranscriptionService:
             return "mock"
         return str(fallback)
 
-    def _transcribe_current(self, samples: np.ndarray, is_final: bool, timeout_s: float = 30) -> AsrResult:
+    def _transcribe_current(
+        self,
+        samples: np.ndarray,
+        is_final: bool,
+        timeout_s: float = 30,
+        allow_fallback: bool = True,
+    ) -> AsrResult:
         if self._worker is not None and self.active_provider == "local":
-            return self._transcribe_via_worker(samples, is_final, timeout_s=timeout_s)
+            return self._transcribe_via_worker(
+                samples, is_final, timeout_s=timeout_s, allow_fallback=allow_fallback
+            )
         provider_name = self.active_provider
         if self._local_only and provider_name == "cloud":
             provider_name = "mock"
@@ -127,6 +147,8 @@ class TranscriptionService:
             result = provider.transcribe(samples, is_final)  # type: ignore[attr-defined]
             return result
         except Exception:
+            if not allow_fallback:
+                raise
             fallback_name = self._fallback_provider_name()
             self.active_provider = fallback_name
             fallback_provider = self._providers.get(fallback_name) or self._providers["mock"]
@@ -180,7 +202,13 @@ class TranscriptionService:
         self.active_provider = self._fallback_provider_name()
         return self._transcribe_current(samples, is_final)
 
-    def _transcribe_via_worker(self, samples: np.ndarray, is_final: bool, timeout_s: float = 30) -> AsrResult:
+    def _transcribe_via_worker(
+        self,
+        samples: np.ndarray,
+        is_final: bool,
+        timeout_s: float = 30,
+        allow_fallback: bool = True,
+    ) -> AsrResult:
         self._drain_worker_responses()
         request_id = self._submit_worker_request(samples, is_final)
         deadline = time.time() + timeout_s
@@ -188,6 +216,8 @@ class TranscriptionService:
         while time.time() < deadline:
             if not self._worker_is_alive():
                 if restarts >= 1:
+                    if not allow_fallback:
+                        raise RuntimeError("ASR worker died during warmup")
                     return self._fallback_after_worker_failure(samples, is_final)
                 restarts += 1
                 request_id = self._submit_worker_request(samples, is_final)
@@ -197,6 +227,8 @@ class TranscriptionService:
                 time.sleep(0.01)
                 continue
             if response.error:
+                if not allow_fallback:
+                    raise RuntimeError(response.error)
                 return self._fallback_after_worker_failure(samples, is_final)
             words = [
                 AsrWord(

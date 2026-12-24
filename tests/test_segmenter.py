@@ -54,3 +54,28 @@ def test_segmenter_does_not_cut_buffers_shorter_than_200ms():
     silence = np.zeros((50,), dtype=np.float32)
     outputs = segmenter.feed(voice) + segmenter.feed(silence)
     assert outputs == []
+
+
+def test_segmenter_cuts_each_utterance_inside_one_long_chunk():
+    # A coalesced multi-second chunk must still emit one final per pause, not one merged segment.
+    segmenter = AudioSegmenter(sample_rate=1000, segment_silence_ms=600, clause_silence_ms=350)
+    voice = np.ones((400,), dtype=np.float32) * 0.2
+    silence = np.zeros((700,), dtype=np.float32)
+    chunk = np.concatenate([voice, silence, voice, silence])
+    outputs = segmenter.feed(chunk)
+    finals = [segment for segment, is_clause in outputs if not is_clause]
+    assert len(finals) == 2
+    assert finals[0].samples.size < 1200
+    assert finals[1].samples.size < 1200
+    assert finals[1].start_frame >= finals[0].end_frame
+
+
+def test_segmenter_does_not_keep_long_leading_silence():
+    # Silence before speech should not pad the utterance with many seconds of empty audio.
+    segmenter = AudioSegmenter(sample_rate=1000, segment_silence_ms=600, clause_silence_ms=350)
+    silence = np.zeros((3000,), dtype=np.float32)
+    voice = np.ones((400,), dtype=np.float32) * 0.2
+    outputs = segmenter.feed(np.concatenate([silence, voice, np.zeros((700,), dtype=np.float32)]))
+    finals = [segment for segment, is_clause in outputs if not is_clause]
+    assert len(finals) == 1
+    assert finals[0].samples.size < 1500

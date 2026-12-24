@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,7 +35,7 @@ from phone_assistant.transcription.providers.mock import MockAsrProvider
 from phone_assistant.transcription.service import TranscriptionService
 from phone_assistant.transcription.worker import TranscriptionWorkerSupervisor
 from phone_assistant.translation.service import TranslationService
-from phone_assistant.ui.bridge import EventBridge
+from phone_assistant.ui.bridge import EventBridge, WarmupBridge
 from phone_assistant.ui.call_window.window import CallPage
 from phone_assistant.ui.hotkeys import HotkeyManager
 from phone_assistant.ui.main_window import MainWindow
@@ -48,6 +49,7 @@ from phone_assistant.ui.setup_wizard.wizard import SetupPage
 class AppBundle:
     app: QApplication
     main_window: MainWindow
+    warmup_bridge: WarmupBridge | None = None
 
 
 def _setup_marker(data_dir: Path) -> Path:
@@ -75,11 +77,36 @@ def _complete_setup(data_dir: Path) -> None:
     _mark_setup_complete(data_dir)
 
 
-def _warmup_transcription(transcription: TranscriptionService) -> None:
-    try:
-        transcription.warmup()
-    except Exception:
-        logging.getLogger(__name__).exception("ASR boot warmup failed")
+_WARMUP_RETRIES = 2
+
+
+def _warmup_transcription(
+    transcription: TranscriptionService,
+    on_finished: Callable[[bool, str], None],
+    on_progress: Callable[[str], None] | None = None,
+) -> None:
+    last_error = "ASR warmup failed"
+    attempts = 1 + _WARMUP_RETRIES
+    for attempt in range(1, attempts + 1):
+        if on_progress is not None:
+            on_progress(f"Loading ASR model… ({attempt}/{attempts})")
+        try:
+            transcription.warmup()
+        except Exception as exc:
+            last_error = str(exc) or exc.__class__.__name__
+            logging.getLogger(__name__).exception(
+                "ASR boot warmup failed on attempt %s/%s", attempt, attempts
+            )
+            stop = getattr(transcription, "stop", None)
+            if callable(stop):
+                try:
+                    stop()
+                except Exception:
+                    logging.getLogger(__name__).exception("Failed to reset ASR after warmup error")
+            continue
+        on_finished(True, "")
+        return
+    on_finished(False, f"ASR warmup failed after {attempts} attempts: {last_error}")
 
 
 def _build_llm_router(config: dict, provider_name: str, timeout_ms: int) -> LLMRouter:
@@ -135,13 +162,6 @@ def build_app() -> AppBundle:
         hotwords=glossary.hotwords(),
         worker=worker,
     )
-    if worker is not None:
-        threading.Thread(
-            target=_warmup_transcription,
-            args=(transcription,),
-            name="asr-boot-warmup",
-            daemon=True,
-        ).start()
     translation = TranslationService(translate_router, config)
     suggestion = SuggestionService(suggest_router, config, memory_retriever)
     clarification = ClarificationService()
@@ -178,10 +198,20 @@ def build_app() -> AppBundle:
         hotkeys=hotkeys,
         needs_setup=needs_setup,
         on_setup_finished=lambda: _complete_setup(data_dir),
+        features_ready=False,
     )
     if not needs_setup:
         _ensure_speaker_profile(data_dir)
+    warmup_bridge = WarmupBridge()
+    warmup_bridge.progress.connect(main.set_warmup_status)
+    warmup_bridge.finished.connect(main.set_asr_ready)
     main.show()
     main.raise_()
     main.activateWindow()
-    return AppBundle(app=qt_app, main_window=main)
+    threading.Thread(
+        target=_warmup_transcription,
+        args=(transcription, warmup_bridge.finished.emit, warmup_bridge.progress.emit),
+        name="asr-boot-warmup",
+        daemon=True,
+    ).start()
+    return AppBundle(app=qt_app, main_window=main, warmup_bridge=warmup_bridge)

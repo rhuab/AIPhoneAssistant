@@ -26,13 +26,13 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 ## 3. Required coverage by module
 
-**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, an HR question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, and stop returning while translation is still running.
+**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, an HR question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, stop returning while translation is still running, and Start not warming up ASR.
 
-**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. Also cover recording WAV output, and the sound-check branches for low input, clipping, and pass.
+**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. A single coalesced chunk that contains two pauses must emit two finals. Also cover recording WAV output, and the sound-check branches for low input, clipping, and pass.
 
 **`speaker/`.** Return HR when not enrolled, identify ME after enrollment, and let a manual override win.
 
-**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, live decode options without VAD, and confidence markup.
+**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, and confidence markup.
 
 **`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced.
 
@@ -44,7 +44,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, and the self-check result.
 
-**`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. `MainWindow` is the only application window. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path.
+**`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. Start stays disabled until ASR is ready. `MainWindow` is the only application window. Process start keeps feature pages locked on the warmup page until `set_asr_ready(True)`. A final warmup failure shows an error and exits. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path.
 
 **`shared/`.** Cover path construction and database connection settings.
 

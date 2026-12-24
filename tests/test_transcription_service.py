@@ -257,6 +257,40 @@ def test_warmup_transcribes_nonsilent_final_audio():
     assert captured["peak"] > 0.01
 
 
+def test_warmup_raises_when_local_provider_fails():
+    # Init warmup must fail loudly so startup can retry instead of silently falling back.
+    service = TranscriptionService(
+        {"app": {"local_only": True}, "asr": {"provider": "local"}},
+        local_provider=_FailingLocal(),
+    )
+    try:
+        service.warmup()
+    except RuntimeError as exc:
+        assert "local asr failed" in str(exc)
+    else:
+        raise AssertionError("warmup should raise when the local provider fails")
+
+
+def test_warmup_skips_second_pass_when_already_warm():
+    # A second warmup should not reload alignment if the worker is already warm.
+    calls = {"count": 0}
+
+    class _CountLocal:
+        name = "local"
+
+        def transcribe(self, samples, is_final: bool) -> AsrResult:
+            calls["count"] += 1
+            return AsrResult(text="", words=[], is_partial=False)
+
+    service = TranscriptionService(
+        {"app": {"local_only": True}, "asr": {"provider": "local"}},
+        local_provider=_CountLocal(),
+    )
+    service.warmup()
+    service.warmup()
+    assert calls["count"] == 1
+
+
 def test_transcription_stop_stops_worker():
     worker = _DyingThenOkWorker()
     service = TranscriptionService(

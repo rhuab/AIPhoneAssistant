@@ -121,3 +121,5 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-24.** Specified a single-window UI. `MainWindow` hosts setup, call, memory, review, and settings pages. Current code still uses separate windows; that gap is item 34.
 - **2026-12-24.** Implemented the single-window UI. Setup, call, memory, review, and settings are pages in `MainWindow`.
 - **2026-12-24.** Removed completed gaps from this document and left only unfinished work.
+- **2026-12-24.** ASR now warms up at process start. Feature pages stay locked until that warmup finishes.
+- **2026-12-24.** Start no longer warms up ASR. Init warmup retries at most twice, then shows an error and exits.

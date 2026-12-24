@@ -32,6 +32,8 @@ class CallPage(QWidget):
     def __init__(self, confidence_threshold: float = 0.55) -> None:
         super().__init__()
         self._compact = False
+        self._ready = True
+        self._recording = False
         self._confidence_threshold = confidence_threshold
         self._blocks: list[str] = []
         self._pending_partial_index: int | None = None
@@ -85,13 +87,28 @@ class CallPage(QWidget):
         self.compact_toggle.toggled.connect(self.set_compact)
         self.set_recording(False)
 
+    def set_ready(self, ready: bool) -> None:
+        self._ready = ready
+        self._sync_controls()
+        if not ready:
+            self.status_label.setText("Loading ASR model…")
+        elif not self._recording:
+            self.status_label.setText("Ready")
+
     def set_recording(self, recording: bool) -> None:
-        self.start_button.setEnabled(not recording)
-        self.stop_button.setEnabled(recording)
+        self._recording = recording
+        self._sync_controls()
         if recording:
             self.status_label.setText("Listening…")
-        elif self.status_label.text() in {"Ready", "Listening…"}:
+        elif not self._ready:
+            self.status_label.setText("Loading ASR model…")
+        elif self.status_label.text() in {"Ready", "Listening…", "Loading ASR model…"}:
             self.status_label.setText("Ready")
+
+    def _sync_controls(self) -> None:
+        self.start_button.setEnabled(self._ready and not self._recording)
+        self.stop_button.setEnabled(self._recording)
+        self.compact_toggle.setEnabled(self._ready)
 
     def handle_transcript(self, line: TranscriptLine) -> None:
         block = self._transcript_html(line)
