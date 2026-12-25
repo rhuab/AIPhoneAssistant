@@ -70,7 +70,7 @@ flowchart TD
 
 **`transcription/`** selects the ASR provider, handles fallback, runs the worker subprocess, and marks low-confidence words. Public API: `TranscriptionService`, `TranscriptionWorkerSupervisor`, `apply_confidence_markup`, `markup_text`.
 
-**`translation/`** builds the English-to-Chinese prompt and calls the LLM. Public API: `TranslationService`.
+**`translation/`** builds the English-to-Chinese prompt and calls the LLM. Public API: `TranslationService`. Startup self-check decides whether a translation LLM is usable; if it is not, live transcription skips the translation API.
 
 **`suggestion/`** retrieves memory and generates and parses reply suggestions. Public API: `SuggestionService`.
 

@@ -10,13 +10,29 @@ from phone_assistant.memory.retrieval import MemoryRetriever
 
 
 class SuggestionService:
-    def __init__(self, router: LLMRouter, config: dict, retriever: MemoryRetriever) -> None:
+    def __init__(
+        self,
+        router: LLMRouter,
+        config: dict,
+        retriever: MemoryRetriever,
+        enabled: bool = True,
+    ) -> None:
         self._router = router
         self._config = config
         self._retriever = retriever
-        self.active_provider = router.active_provider
+        self.enabled = enabled
+        self.active_provider = router.active_provider if enabled else "unavailable"
 
     def suggest(self, question_en: str) -> SuggestionPayload:
+        if not self.enabled:
+            self.active_provider = "unavailable"
+            return SuggestionPayload(
+                question_en=question_en,
+                replies_en=[],
+                keywords=[],
+                memory_ids=[],
+                basis_summaries=[],
+            )
         memories = self._retriever.retrieve_for_question(question_en, limit=3)
         memory_block = "\n\n".join(
             f"[{item.id}] {item.title}\n{item.content}" for item in memories if item.id is not None

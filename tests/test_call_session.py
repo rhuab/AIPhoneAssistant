@@ -397,3 +397,60 @@ def test_start_does_not_warmup_asr(tmp_path: Path):
         session.start()
         session.stop()
     assert calls["count"] == 0
+
+
+def test_unavailable_translation_llm_skips_api_during_transcription(tmp_path: Path):
+    # Startup already found the translation LLM unusable, so finals must not call the API.
+    config = _config()
+    events: list[CallEvent] = []
+    db = tmp_path / "db.sqlite3"
+    rec_dir = tmp_path / "rec"
+    rec_dir.mkdir()
+    store = CallStore(db, rec_dir)
+    translate_llm = MockLLMProvider()
+    translate_llm.calls = 0
+    original_stream = translate_llm.stream_chat
+
+    def _count_translate(messages, model, temperature=0.2):
+        translate_llm.calls += 1
+        yield from original_stream(messages, model, temperature)
+
+    translate_llm.stream_chat = _count_translate  # type: ignore[method-assign]
+    translation = TranslationService(
+        LLMRouter(translate_llm, None, True, 1500), config, enabled=False
+    )
+    suggestion = SuggestionService(
+        LLMRouter(MockLLMProvider(), None, True, 4000),
+        config,
+        MemoryRetriever(MemoryRepository(db)),
+        enabled=False,
+    )
+    session = CallSession(
+        config=config,
+        store=store,
+        recordings_dir=rec_dir,
+        transcription=TranscriptionService(config, local_provider=MockAsrProvider()),
+        translation=translation,
+        suggestion=suggestion,
+        clarification=ClarificationService(),
+        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker_profile.npz"),
+        on_event=events.append,
+    )
+    with (
+        patch.object(MicrophoneCapture, "start", autospec=True),
+        patch.object(MicrophoneCapture, "stop", autospec=True),
+    ):
+        session.start()
+        session._on_audio_chunk(_voice(0.4), 0.2)
+        session._on_audio_chunk(_silence(0.6), 0.0)
+        session.wait_until_idle()
+        session.stop()
+
+    kinds = [event.kind for event in events if event.kind != "status"]
+    assert "transcript" in kinds
+    assert "translation" not in kinds
+    assert "suggestion" not in kinds
+    assert translate_llm.calls == 0
+    lines = store.list_lines(session.session_id or "")
+    assert lines
+    assert lines[0]["text_en"]

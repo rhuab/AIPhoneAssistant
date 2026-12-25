@@ -58,6 +58,23 @@ def test_local_only_cloud_provider_builds_non_cloud_router(monkeypatch):
     assert router._primary.name != "cloud"
 
 
+def test_missing_cloud_key_does_not_attach_cloud_fallback(monkeypatch):
+    monkeypatch.setenv("PHONE_ASSISTANT_MOCK", "0")
+    monkeypatch.setattr("phone_assistant.bootstrap.get_secret", lambda _name: None)
+    config = {
+        "app": {"local_only": False},
+        "llm": {
+            "ollama_base_url": "http://127.0.0.1:11434/v1",
+            "cloud_base_url": "https://api.openai.com/v1",
+            "cloud_api_key_credential": "phone_assistant_cloud_api_key",
+        },
+    }
+    router = _build_llm_router(config, "local", 1500)
+    assert router._fallback is None
+    assert router._primary.name != "cloud"
+    assert router._local_only is True
+
+
 def test_transcription_fallback_under_local_only_does_not_call_cloud():
     cloud = _TrackingCloud()
     service = TranscriptionService(

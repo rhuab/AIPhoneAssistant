@@ -129,3 +129,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Voice enrollment now records 5 seconds and requires about 2 seconds of voiced audio. The setup and settings enrollment workers keep Qt thread objects alive until the worker thread stops, fixing a crash after recording finished.
 - **2026-12-25.** Local ASR now loads the bundled `models/large-v3-turbo` weights from the repository or the install directory. Runtime download is disabled, and packaging copies that folder into the installer payload.
 - **2026-12-25.** Split build, deploy, and package scripts; staged integration tests; frozen default config path and packaged CUDA DLL lookup for the ASR worker.
+- **2026-12-25.** Startup self-check now detects an unusable translation LLM. Live transcription skips translation and suggestion API calls in that case, instead of retrying Ollama timeouts and cloud 401s on every caption.

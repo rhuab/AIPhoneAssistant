@@ -222,6 +222,38 @@ def test_local_only_sends_only_local_models(tmp_path):
     assert suggest_llm.models == ["qwen-local"]
 
 
+def test_disabled_translation_does_not_call_llm():
+    llm = _CapturingLLM("ollama")
+    translation = TranslationService(
+        LLMRouter(llm, None, True, 1500),
+        {
+            "app": {"local_only": True},
+            "translate": {"local_model": "mock", "cloud_model": "mock"},
+        },
+        enabled=False,
+    )
+    assert translation.translate("Hello") == ""
+    assert llm.models == []
+    assert translation.active_provider == "unavailable"
+
+
+def test_disabled_suggestion_does_not_call_llm(tmp_path):
+    llm = _CapturingLLM("ollama")
+    suggestion = SuggestionService(
+        LLMRouter(llm, None, True, 4000),
+        {
+            "app": {"local_only": True},
+            "suggest": {"local_model": "mock", "cloud_model": "mock"},
+        },
+        MemoryRetriever(MemoryRepository(tmp_path / "db.sqlite3")),
+        enabled=False,
+    )
+    payload = suggestion.suggest("Can you share an example?")
+    assert llm.models == []
+    assert payload.replies_en == []
+    assert suggestion.active_provider == "unavailable"
+
+
 def test_suggestion_json_parse_failure_uses_defaults(tmp_path):
     suggestion = SuggestionService(
         LLMRouter(_InvalidJsonLLM(), None, True, 4000),

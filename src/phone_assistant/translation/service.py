@@ -6,17 +6,21 @@ from phone_assistant.transcription.confidence import markup_text
 
 
 class TranslationService:
-    def __init__(self, router: LLMRouter, config: dict) -> None:
+    def __init__(self, router: LLMRouter, config: dict, enabled: bool = True) -> None:
         self._router = router
         self._config = config
-        self.active_provider = router.active_provider
+        self.enabled = enabled
+        self.active_provider = router.active_provider if enabled else "unavailable"
 
     def translate(self, text_en: str, uncertain_words: list[str] | None = None) -> str:
+        if not self.enabled:
+            self.active_provider = "unavailable"
+            return ""
         uncertain = uncertain_words or []
         marked = markup_text(text_en, uncertain)
         prompt = (
             "Translate the following HR interview English into concise Chinese. "
-            "Keep [word?] markers as [听不清]. Do not add facts.\n\n"
+            "Keep [word?] markers as []. Do not add facts.\n\n"
             f"{marked}"
         )
         model, fallback = _select_models(self._config, "translate")

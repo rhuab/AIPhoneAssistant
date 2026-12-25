@@ -49,7 +49,7 @@ These rules apply to every test stage and to release validation:
 
 ## 3. Required coverage by module
 
-**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, a REMOTE question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, stop returning while translation is still running, and Start not warming up ASR.
+**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, a REMOTE question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, stop returning while translation is still running, Start not warming up ASR, and skipping translation/suggestion LLM calls when those services are disabled after a failed startup check.
 
 **`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. A single coalesced chunk that contains two pauses must emit two finals. Also cover recording WAV output, the sound-check branches for low input, clipping, and pass, the enrollment recording validation branches, and the 5-second `record_enrollment` default.
 
@@ -57,7 +57,7 @@ These rules apply to every test stage and to release validation:
 
 **`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, confidence markup, loading a bundled local model directory with `local_files_only`, and refusing to download when those weights are missing.
 
-**`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced.
+**`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced. A disabled translation or suggestion service must not call the LLM.
 
 **`memory/`.** Cover CRUD, FTS ranking, PROFILE first, CALL and non-confirmed items excluded, the index not duplicated after an update, and glossary hotwords.
 
@@ -65,7 +65,7 @@ These rules apply to every test stage and to release validation:
 
 **`llm/providers/`.** Cover SSE parsing, `[DONE]`, the Authorization header, HTTP errors raising, router timeout and fallback, and `local_only` forbidding fallback.
 
-**`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, the self-check result, and a warning when the bundled ASR model is missing.
+**`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, the self-check result, a warning when the bundled ASR model is missing, translation LLM unavailability when Ollama and the cloud fallback are both unusable, no cloud LLM probe when `local_only` is set, and no cloud HTTP request when the API key is missing.
 
 **`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. Start stays disabled until ASR is ready. `MainWindow` is the only application window. Process start keeps feature pages locked on the warmup page until `set_asr_ready(True)`. A final warmup failure shows an error and exits. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path. Voice enrollment records 5 seconds, and finishing enrollment on the setup or settings page must not crash the GUI.
 

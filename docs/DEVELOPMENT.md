@@ -226,6 +226,8 @@ The output is JSON with `average_wer` and a row per sample.
 
 **Self-check says Ollama is unreachable.** Run `ollama serve` and confirm `llm.ollama_base_url`.
 
+**Self-check says the translation LLM is unavailable.** Live captions still work, but Chinese translation stays off until a usable local or cloud LLM is configured and the app is restarted. Typical causes: Ollama is not running, the configured local model is missing, the cloud API key is absent, or the cloud key is rejected.
+
 **Global hotkeys do nothing.** Another program may own the same chord. Change it in the `hotkeys` section of `config.yaml`.
 
 **Sound check reports clipping.** Lower the phone speaker volume, or move the phone farther away. 20–30 cm is a good distance.

@@ -293,18 +293,25 @@ class CallSession:
         uncertain_words = apply_confidence_markup(
             line.words, threshold=self._config["asr"]["confidence_threshold"]
         )
-        translation_started = time.perf_counter()
-        zh_text = self._translation.translate(line.text_en, uncertain_words)
-        translate_latency = (time.perf_counter() - translation_started) * 1000
-        translation = TranslationLine(
-            line_id=line.line_id,
-            text_zh=zh_text,
-            uncertain_tokens=uncertain_words,
-        )
-        if self._session_id:
-            self._store.save_translation(self._session_id, translation)
-        self._on_event(CallEvent("translation", translation))
-        self._emit_status(translate_latency_ms=translate_latency)
+        if self._translation.enabled:
+            translation_started = time.perf_counter()
+            try:
+                zh_text = self._translation.translate(line.text_en, uncertain_words)
+            except Exception as exc:
+                logger.warning("Translation skipped after LLM failure: %s", exc.__class__.__name__)
+                self._translation.enabled = False
+                self._translation.active_provider = "unavailable"
+            else:
+                translate_latency = (time.perf_counter() - translation_started) * 1000
+                translation = TranslationLine(
+                    line_id=line.line_id,
+                    text_zh=zh_text,
+                    uncertain_tokens=uncertain_words,
+                )
+                if self._session_id:
+                    self._store.save_translation(self._session_id, translation)
+                self._on_event(CallEvent("translation", translation))
+                self._emit_status(translate_latency_ms=translate_latency)
 
         clarification = self._clarification.analyze(
             line, threshold=self._config["asr"]["confidence_threshold"]
@@ -316,8 +323,16 @@ class CallSession:
             self._run_suggestion(line.text_en)
 
     def _run_suggestion(self, question: str) -> None:
+        if not self._suggestion.enabled:
+            return
         started = time.perf_counter()
-        suggestion = self._suggestion.suggest(question)
+        try:
+            suggestion = self._suggestion.suggest(question)
+        except Exception as exc:
+            logger.warning("Suggestion skipped after LLM failure: %s", exc.__class__.__name__)
+            self._suggestion.enabled = False
+            self._suggestion.active_provider = "unavailable"
+            return
         latency = (time.perf_counter() - started) * 1000
         if self._session_id:
             self._store.save_suggestion(self._session_id, suggestion)

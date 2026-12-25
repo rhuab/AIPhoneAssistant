@@ -73,6 +73,8 @@ class CallSession:
     def start(self) -> str                  # idempotent: returns the current session_id if already running
     def stop(self) -> None                  # idempotent
     def request_regenerate(self) -> None    # regenerate the suggestion for the latest final REMOTE line
+    # If TranslationService.enabled is False, a final transcript is still emitted and stored,
+    # but the session must not call the translation LLM. The same rule applies to SuggestionService.
 ```
 
 ```python
@@ -233,14 +235,18 @@ class LLMRouter:
 
 ```python
 class TranslationService:
-    def __init__(self, router: LLMRouter, config)
+    def __init__(self, router: LLMRouter, config, enabled: bool = True)
     active_provider: str
+    enabled: bool
     def translate(self, text_en: str, uncertain_words: list[str] | None = None) -> str
+        # when enabled is False, return "" and do not call the LLM
 
 class SuggestionService:
-    def __init__(self, router: LLMRouter, config, retriever: MemoryRetriever)
+    def __init__(self, router: LLMRouter, config, retriever: MemoryRetriever, enabled: bool = True)
     active_provider: str
+    enabled: bool
     def suggest(self, question_en: str) -> SuggestionPayload
+        # when enabled is False, return an empty payload and do not call the LLM
 
 class ClarificationService:
     def analyze(self, line: TranscriptLine, threshold: float = 0.55) -> ClarificationPayload | None
@@ -312,8 +318,11 @@ get_secret(name) -> str | None; set_secret(name, value) -> None; delete_secret(n
     # keyring service name is fixed as "phone_assistant"
 
 run_self_check(config, data_dir: Path) -> SelfCheckResult
-SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
+SelfCheckResult(ok: bool, messages: list[str], warnings: list[str],
+                translate_available: bool = True, suggest_available: bool = True)
     # ok=False only for blocking problems (microphone, data directory); everything else goes in warnings
+    # translate_available / suggest_available are False when neither the configured primary nor fallback LLM can be used
+    # When app.local_only is true, the self-check must not send any cloud LLM request
 ```
 
 ### 9.1 Config schema (`config/default.yaml`)

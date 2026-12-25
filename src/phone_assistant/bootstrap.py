@@ -123,6 +123,9 @@ def _build_llm_router(config: dict, provider_name: str, timeout_ms: int) -> LLMR
     if local_only:
         return LLMRouter(primary=ollama, fallback=None, local_only=True, timeout_ms=timeout_ms)
     cloud_key = get_secret(config["llm"]["cloud_api_key_credential"])
+    if not cloud_key or not str(cloud_key).strip():
+        # A missing key cannot succeed; keep the router local-only so live calls never hit the cloud.
+        return LLMRouter(primary=ollama, fallback=None, local_only=True, timeout_ms=timeout_ms)
     cloud = OpenAICompatibleProvider(config["llm"]["cloud_base_url"], cloud_key, "cloud")
     if provider_name == "local":
         primary, fallback = ollama, cloud
@@ -136,7 +139,7 @@ def build_app() -> AppBundle:
     config = load_config()
     data_dir = Path(config["app"]["resolved_data_dir"])
     setup_logging(logs_dir(data_dir))
-    run_self_check(config, data_dir)
+    self_check = run_self_check(config, data_dir)
     _remove_legacy_speaker_profile(data_dir)
 
     db_path = database_path(data_dir)
@@ -168,8 +171,20 @@ def build_app() -> AppBundle:
         hotwords=glossary.hotwords(),
         worker=worker,
     )
-    translation = TranslationService(translate_router, config)
-    suggestion = SuggestionService(suggest_router, config, memory_retriever)
+    translate_enabled = mock_mode or self_check.translate_available
+    suggest_enabled = mock_mode or self_check.suggest_available
+    if not translate_enabled:
+        logging.getLogger(__name__).warning(
+            "Translation LLM unavailable at startup; live translation disabled"
+        )
+    if not suggest_enabled:
+        logging.getLogger(__name__).warning(
+            "Suggestion LLM unavailable at startup; reply suggestions disabled"
+        )
+    translation = TranslationService(translate_router, config, enabled=translate_enabled)
+    suggestion = SuggestionService(
+        suggest_router, config, memory_retriever, enabled=suggest_enabled
+    )
     clarification = ClarificationService()
     speaker = SpeakerIdentifier(_speaker_profile_path(data_dir))
 
