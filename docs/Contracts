@@ -407,7 +407,7 @@ Only the owner of a table may write it. Other modules must go through the owner'
 
 ## 12. ASR evaluation (`eval/`)
 
-The public VCTK subset lives in `eval/samples/vctk20/` and is tracked in git under CC BY 4.0. Locally collected phone20 audio and other files under `eval/samples/` stay gitignored.
+The public VCTK subset lives in `eval/samples/vctk20/` and is tracked in git under CC BY 4.0. The phone20-vctk helper sources (`README.md`, `prepare.py`) are tracked. Locally collected phone20 audio, phone20-vctk build outputs, and other files under `eval/samples/` stay gitignored.
 
 ### 12.1 Phone20 manifest (`eval/samples/phone20/manifest.jsonl`)
 

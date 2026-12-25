@@ -230,6 +230,11 @@ build/
 eval/samples/*
 !eval/samples/vctk20/
 eval/samples/vctk20/offline*.json
+# phone20-vctk helper sources are tracked; build/split outputs stay local.
+!eval/samples/phone20-vctk/
+eval/samples/phone20-vctk/**
+!eval/samples/phone20-vctk/README.md
+!eval/samples/phone20-vctk/prepare.py
 !packaging/*.spec
 
 # Local development data
