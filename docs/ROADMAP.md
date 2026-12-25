@@ -10,9 +10,9 @@ The project has a full module skeleton, a single-window UI, dependency injection
 
 ## 2. Feature status
 
-**F1 First-run setup: partial.** The three-step flow exists inside the main window. The sound check is 3 seconds, while the requirement is 10. Voice enrollment is a placeholder. The sound check runs off the UI thread.
+**F1 First-run setup: partial.** The three-step flow exists inside the main window. The sound check is 3 seconds, while the requirement is 10. Voice enrollment records about 5 seconds of the user's voice and writes `speaker_profile.npz`. The sound check and enrollment run off the UI thread.
 
-**F2 Live captions: partial.** Capture, segmentation, local/cloud/mock ASR, and the worker subprocess exist. Speaker identification is still a placeholder.
+**F2 Live captions: partial.** Capture, segmentation, local/cloud/mock ASR, and the worker subprocess exist. Speaker identification compares each segment to the enrolled voiceprint.
 
 **F3 Live translation: partial.** Prompt and routing exist. Translation is not streamed.
 
@@ -41,11 +41,10 @@ None remaining.
 ### P1: blocks acceptance
 
 6. LLM timeout is checked only between chunks, so a stalled first chunk blocks until httpx's 60-second timeout (`llm/router.py`).
-10. Voice enrollment writes the placeholder vector `np.ones(8)` and never records the user's voice. The speaker feature uses the first 8 FFT bins, which carry almost no speaker information (`speaker/`, `ui/setup_wizard/`).
 11. `device="cuda"` is hard-coded for local Whisper (`transcription/providers/local_whisper.py`).
 14. The sound check defaults to 3 seconds (`ui/setup_wizard/`, `capture/sound_check.py`).
 15. Translation is not streamed. The event is emitted only after the full translation is ready (`translation/`).
-16. The `shorter` and `repeat_request` hotkeys emit signals that nothing handles. The `i_am_speaking` hotkey sets the speaker override, and there is no way to clear it.
+16. The `shorter` and `repeat_request` hotkeys emit signals that nothing handles.
 17. Any clarification keyword triggers a prompt even when every word is clear. Candidates are the original words (`clarification/`).
 18. `recording.enabled=false` has no effect, and `recording.auto_delete_days` is not applied. The recording notice required by `privacy.show_recording_notice` is not shown. Every call is recorded and kept indefinitely.
 19. Suggestion and translation prompts do not isolate untrusted resume, JD, or transcript text from the instructions.
@@ -64,6 +63,7 @@ None remaining.
 31. The UI has no entry point to delete a session, a recording, a memory item, or all data. The uninstaller does not tell the user where user data lives.
 32. Startup self-check results are only shown on the first-run setup page.
 33. The `jiwer` extra declared for eval is unused; metrics use in-repo normalization instead.
+35. MFCC summary statistics can misclassify when two voices are similar, especially with speakerphone distortion (`speaker/`).
 
 ### Test coverage not yet met
 
@@ -74,7 +74,7 @@ Required coverage is listed in [TESTING.md](TESTING.md). Current coverage is inc
 
 ### Acceptance items expected to fail
 
-- **Step 1 / A1.** Sound check is 3 seconds, and voice enrollment is a placeholder.
+- **Step 1 / A1.** Sound check is 3 seconds.
 - **Steps 4–6 / A3 / A4.** Translation is not streamed. Latency targets have not been measured on real hardware.
 - **Step 7 / A5.** The `repeat_request` hotkey is not connected to any handler.
 
@@ -88,8 +88,8 @@ Done. In mock mode, `CallSession` can run synthesized audio through the real seg
 
 - Fix every remaining P1 item.
 - Stream translation and suggestion events.
-- Real voice enrollment with a 30-second recording, and a 10-second sound check that runs off the UI thread.
-- Wire the `shorter` and `repeat_request` hotkeys, and provide a way to clear "I am speaking".
+- Real voice enrollment with a 5-second recording is done. The sound check still needs to be 10 seconds.
+- Wire the `shorter` and `repeat_request` hotkeys.
 - Implement the recording notice, `recording.enabled`, and `auto_delete_days`.
 - Isolate resume, JD, and transcript text inside prompts.
 - When a cloud API key is first entered, tell the user that data will be sent to a third-party provider.
@@ -110,7 +110,6 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - Import PDF and DOCX, and choose the memory layer at import time.
 - Extract review facts with an LLM instead of regexes.
 - CPU Whisper with int8 on machines without a GPU.
-- Replace the speaker feature with MFCC statistics or a small speaker-embedding model.
 - Vectorize the segmenter's per-sample Python loop with numpy.
 
 ## 5. Change log
@@ -126,3 +125,5 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Added `eval/collect.py` to initialize the phone20 manifest and record clips with explicit consent. Phone20 WAV capture and benchmark acceptance remain not started until operators complete section 4.3 of TESTING.md.
 - **2026-12-25.** Tracked the public VCTK subset in `eval/samples/vctk20/`. Real call recordings and locally collected phone20 audio remain gitignored.
 - **2026-12-25.** Tracked the phone20-vctk helper sources and gitignored `prepare.py build` outputs. Real speakerphone captures remain local.
+- **2026-12-25.** Speaker identification now uses an enrolled MFCC voiceprint. The remote speaker role was renamed from HR to REMOTE. Manual speaker override was removed.
+- **2026-12-25.** Voice enrollment now records 5 seconds and requires about 2 seconds of voiced audio. The setup and settings enrollment workers keep Qt thread objects alive until the worker thread stops, fixing a crash after recording finished.

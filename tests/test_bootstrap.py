@@ -1,4 +1,7 @@
-from phone_assistant.bootstrap import _warmup_transcription
+from pathlib import Path
+
+from phone_assistant.bootstrap import _needs_setup_wizard, _warmup_transcription
+from phone_assistant.speaker.identifier import SpeakerIdentifier
 
 
 class _FlakyTranscription:
@@ -50,3 +53,32 @@ def test_init_warmup_reports_failure_after_two_retries():
     assert results[0][0] is False
     assert "after 3 attempts" in results[0][1]
     assert "warmup failed 3" in results[0][1]
+
+
+def test_needs_setup_wizard_when_marker_missing(tmp_path: Path, monkeypatch):
+    monkeypatch.delenv("PHONE_ASSISTANT_SKIP_WIZARD", raising=False)
+    assert _needs_setup_wizard(tmp_path) is True
+
+
+def test_needs_setup_wizard_when_marker_present_without_valid_profile(
+    tmp_path: Path, monkeypatch
+):
+    monkeypatch.delenv("PHONE_ASSISTANT_SKIP_WIZARD", raising=False)
+    (tmp_path / ".setup_complete").write_text("ok", encoding="utf-8")
+    assert _needs_setup_wizard(tmp_path) is True
+
+
+def test_needs_setup_wizard_false_when_marker_and_valid_profile(
+    tmp_path: Path, monkeypatch, same_voice
+):
+    monkeypatch.delenv("PHONE_ASSISTANT_SKIP_WIZARD", raising=False)
+    (tmp_path / ".setup_complete").write_text("ok", encoding="utf-8")
+    identifier = SpeakerIdentifier(tmp_path / "speaker_profile.npz")
+    identifier.enroll_samples(same_voice[: 16000 * 14], 16000)
+    assert identifier.is_enrolled is True
+    assert _needs_setup_wizard(tmp_path) is False
+
+
+def test_needs_setup_wizard_false_when_skip_env_set(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("PHONE_ASSISTANT_SKIP_WIZARD", "1")
+    assert _needs_setup_wizard(tmp_path) is False

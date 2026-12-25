@@ -31,7 +31,7 @@ The application handles highly sensitive data: call recordings, transcripts of b
 
 **Resume and memory.** Sensitivity: high. Location: the `memory_*` tables in `data.db`. Local only. Deleting an item must also remove its FTS index rows.
 
-**Voice feature.** Sensitivity: high, because it is biometric. Location: `speaker_profile.npy`. Store only the feature vector, not the enrollment audio. Provide re-enrollment and deletion.
+**Voice feature.** Sensitivity: high, because it is biometric. Location: `speaker_profile.npz`. Store only the feature vector and threshold, not the enrollment audio. The settings page provides re-enrollment and deletion.
 
 **Configuration.** Sensitivity: low. Location: `config.yaml`. Must not contain any secret.
 

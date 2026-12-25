@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from phone_assistant.call.events import CallEvent, SpeakerRole
+from phone_assistant.call.events import CallEvent
 from phone_assistant.call.session import CallSession
 from phone_assistant.ui.bridge import EventBridge
 from phone_assistant.ui.call_window.window import CallPage
@@ -110,7 +110,6 @@ class MainWindow(QMainWindow):
         self._hotkeys.bind("regenerate", self._session.request_regenerate)
         self._hotkeys.bind("repeat_request", lambda: self._call_page.repeat_requested.emit())
         self._hotkeys.bind("shorter", lambda: self._call_page.shorter_requested.emit())
-        self._hotkeys.bind("i_am_speaking", lambda: self._session.set_speaker_override(SpeakerRole.ME))
 
     def _build_warmup_page(self) -> QWidget:
         page = QWidget(self)

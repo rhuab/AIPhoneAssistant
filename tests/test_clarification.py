@@ -5,7 +5,7 @@ from phone_assistant.clarification.service import ClarificationService
 def test_clarification_for_low_confidence_and_salary_question():
     line = TranscriptLine(
         line_id="1",
-        speaker=SpeakerRole.HR,
+        speaker=SpeakerRole.REMOTE,
         text_en="What is your expected salary range?",
         is_partial=False,
         words=[
@@ -23,7 +23,7 @@ def test_clarification_for_low_confidence_and_salary_question():
 def test_clarification_uses_provided_threshold():
     line = TranscriptLine(
         line_id="2",
-        speaker=SpeakerRole.HR,
+        speaker=SpeakerRole.REMOTE,
         text_en="Please continue with the next topic.",
         is_partial=False,
         words=[
@@ -45,7 +45,7 @@ def test_clarification_matches_dollar_and_amount_keywords():
     for text in ("The offer is $120k.", "Base pay is 120k.", "Please share the $ amount."):
         line = TranscriptLine(
             line_id="kw",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en=text,
             is_partial=False,
             words=[WordSpan(token, 0, 50, 0.99) for token in text.split()],
@@ -58,7 +58,7 @@ def test_clarification_matches_dollar_and_amount_keywords():
 def test_clarification_salary_repeat_phrase_for_amount():
     line = TranscriptLine(
         line_id="sal",
-        speaker=SpeakerRole.HR,
+        speaker=SpeakerRole.REMOTE,
         text_en="What salary can you accept around $120k?",
         is_partial=False,
         words=[

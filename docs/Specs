@@ -25,11 +25,13 @@ First-run setup is a page stack inside `MainWindow`, not a separate `QWizard` wi
 
 - **Environment check.** Calls `run_self_check` when the page is shown, and displays `messages + warnings`.
 - **Sound check.** A button runs `run_sound_check(device=audio.device)` off the UI thread and shows the result. The required duration is 10 seconds.
-- **Voice enrollment.** Records about 30 seconds of the user's voice and writes `speaker_profile.npy`.
+- **Voice enrollment.** Records about 5 seconds of the user's voice off the UI thread via `record_enrollment`, and writes `speaker_profile.npz` (feature and threshold only; enrollment audio is not kept). Finish stays disabled until enrollment succeeds. The setup page and the settings re-enroll path keep the worker and thread alive until the worker thread has stopped, so finishing a recording does not destroy Qt objects from the GUI thread.
 
-Finishing setup writes the setup-complete marker and switches `MainWindow` to the call page. `PHONE_ASSISTANT_SKIP_WIZARD=1` skips this flow for tests and local demos.
+Finishing setup writes the setup-complete marker and switches `MainWindow` to the call page. `PHONE_ASSISTANT_SKIP_WIZARD=1` skips this flow for tests and local demos. A missing or old-format voiceprint is treated as not enrolled, so setup must run again before the call page is usable.
 
 `run_sound_check` records with `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
+
+`record_enrollment` records about 5 seconds off the UI thread and returns `EnrollmentRecording`. Peak below `0.005`, peak above `0.98`, or too little voiced audio makes `ok=False`; a failed recording does not enroll.
 
 ## 3. Audio capture and segmentation (`capture/`)
 
@@ -63,7 +65,7 @@ _on_audio_chunk(chunk, level)
       _process_segment(segment, is_clause)
           ├─ transcription.transcribe(samples, is_final = not is_clause)   → record asr_latency
           ├─ return if the text is empty
-          ├─ speaker = force_speaker or speaker_identifier.identify(samples)
+          ├─ speaker = speaker_identifier.identify(samples)
           ├─ line_id: partial reuses _last_partial_id; final gets a new uuid
           ├─ persist only finals: store.save_transcript
           ├─ emit transcript
@@ -71,17 +73,26 @@ _on_audio_chunk(chunk, level)
           ├─ uncertain = apply_confidence_markup(words, asr.confidence_threshold)
           ├─ translation.translate(text_en, uncertain) → store.save_translation → emit translation
           ├─ clarification.analyze(line, asr.confidence_threshold) → emit clarification (if any)
-          └─ speaker == HR and text ends with "?" → _run_suggestion(text_en)
+          └─ speaker == REMOTE and text ends with "?" → _run_suggestion(text_en)
                  └─ suggestion.suggest → store.save_suggestion → emit suggestion
 ```
 
 - Process start warms up ASR before any call. `start()`: create the session record, open the streaming recorder, start the pipeline/LLM threads, then open the microphone. Start does not warm up ASR. The pipeline coalesces queued chunks and transcribes only the latest partial in a backlog. ASR worker calls are serialized so overlapping requests cannot steal responses. `stop()`: close the microphone and recording immediately, enqueue a silence flush plus pipeline/LLM stop signals, set the session end time, and shut those threads down in the background. The ASR worker stays loaded so the next Start can caption immediately. Both Start and Stop are idempotent. Closing the app still stops the ASR worker.
-- `request_regenerate()`: load the latest final HR line from the store and regenerate the suggestion.
-- `set_speaker_override(ME)`: force every following line to ME until `clear_speaker_override()`.
+- `request_regenerate()`: load the latest final REMOTE line from the store and regenerate the suggestion.
 
 ## 5. Speaker identification (`speaker/`)
 
-Feature: `rfft` of the whole segment, take the first 8 magnitude bins, L2-normalize. Decision: cosine similarity `> 0.92` against the enrolled feature means ME, otherwise HR. With no enrollment, every segment is HR.
+Identification uses pure numpy MFCC statistics. There is no extra dependency and no new config key.
+
+Audio is treated as 16 kHz. Frames are 25 ms with a 10 ms hop. Each frame is multiplied by a Hamming window, passed through 40 Mel filters, then log and DCT. The first 20 MFCCs are kept and c0 is dropped.
+
+A frame is voiced when its energy is above the segment's maximum frame energy minus 35 dB. The feature is the mean and standard deviation of c1..c19, concatenated (38-d) and L2-normalized.
+
+Enrollment splits the roughly 5-second recording into 3-second windows. A 5-second clip typically yields one full window plus a trailing piece of at least 1.5 seconds. The profile is the whole-recording feature. The threshold is the mean cosine similarity of the windows against that profile, minus 2 times the standard deviation, clamped to `[0.5, 0.95]`. If fewer than 2 windows are available, the threshold is `0.75`. Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A rejected recording does not write a profile.
+
+The stored `speaker_profile.npz` holds `version=2`, the 38-d `feature`, and the `threshold`. Enrollment audio is never stored. A missing file, or any file that is not this version-2 format (including a legacy `np.ones(8)` `.npy` profile), is treated as not enrolled.
+
+`identify` compares the segment feature to the stored profile by cosine similarity. Similarity at or above the stored threshold means `SpeakerRole.ME`; otherwise the segment is `SpeakerRole.REMOTE`. If the user is not enrolled, every segment is REMOTE. A segment with fewer than 0.3 seconds of voiced audio is classified REMOTE because the feature is unreliable. There is no manual override.
 
 ## 6. LLM routing (`llm/`)
 
@@ -200,7 +211,7 @@ MainWindow
 - **Call page**: the left side is the English-plus-Chinese stream (`QTextEdit` rendering escaped HTML). Consecutive partials and the matching final replace the current pending caption line. Transcript, translation, suggestion, and clarification text is escaped or shown as plain text. Low-confidence underlines use `asr.confidence_threshold`. The right side shows the question, suggestion list, keywords, basis, and clarification. The bottom row has Start / Stop, compact mode, and the always-on-top toggle. Start is disabled while a call is recording; Stop ends recording and re-enables Start.
 - **Memory page**: import a `.txt` or `.md` resume or JD, list items, and confirm or reject the selected row.
 - **Review page**: run review on the latest session, show key facts and transcript diffs, and persist pending CALL-layer suggestions.
-- **Settings page**: edit local-only, providers, and the cloud API key, then save.
+- **Settings page**: edit local-only, providers, and the cloud API key, then save. The page also offers re-enroll and delete voiceprint. After delete, the next launch requires enrollment again before the call page is usable.
 - **HotkeyManager**: registers global hotkeys with `keyboard.add_hotkey`. Hotkeys work regardless of which page is visible.
 
 ## 15. Evaluation script (`eval/run_eval.py`)

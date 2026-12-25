@@ -19,7 +19,7 @@ def test_review_extracts_date_facts(tmp_path: Path):
         session_id,
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="The start date is 2026-03-01.",
             is_partial=False,
         ),
@@ -43,7 +43,7 @@ def test_review_extracts_key_facts(tmp_path: Path):
         session_id,
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="We can offer $120k base.",
             is_partial=False,
         ),
@@ -78,7 +78,7 @@ def test_review_second_pass_diff_and_pending_suggestions(tmp_path: Path):
         session_id,
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="We can offer $120k base.",
             is_partial=False,
         ),

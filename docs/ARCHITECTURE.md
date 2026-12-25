@@ -64,9 +64,9 @@ flowchart TD
 
 **`call/`** owns the call session lifecycle, pipeline orchestration, event types, and session persistence. Public API: `CallSession`, `CallStore`, and the event dataclasses.
 
-**`capture/`** captures the microphone, cuts audio on silence, writes recordings to disk, and runs the sound check. Public API: `MicrophoneCapture`, `AudioSegmenter`, `AudioRecorder`, `run_sound_check`.
+**`capture/`** captures the microphone, cuts audio on silence, writes recordings to disk, runs the sound check, and records voice enrollment. Public API: `MicrophoneCapture`, `AudioSegmenter`, `AudioRecorder`, `run_sound_check`, `record_enrollment`.
 
-**`speaker/`** enrolls the user's voice and decides whether a segment is HR or the user. Public API: `SpeakerIdentifier`.
+**`speaker/`** enrolls the user's voice and decides whether a segment is the user (`ME`) or the other party (`REMOTE`). Public API: `SpeakerIdentifier`.
 
 **`transcription/`** selects the ASR provider, handles fallback, runs the worker subprocess, and marks low-confidence words. Public API: `TranscriptionService`, `TranscriptionWorkerSupervisor`, `apply_confidence_markup`, `markup_text`.
 
@@ -130,7 +130,7 @@ sequenceDiagram
     Sess-->>UI: CallEvent("transcript") queued via EventBridge
     Sess->>LLM: LLM thread translates final line
     Sess-->>UI: CallEvent("translation")
-    Sess->>LLM: suggest (HR question)
+    Sess->>LLM: suggest (REMOTE question)
     Sess-->>UI: CallEvent("suggestion")
 ```
 
@@ -150,7 +150,7 @@ Installed builds store user data under `%LOCALAPPDATA%\AIPhoneAssistant`. Develo
 AIPhoneAssistant/
 ├── config.yaml           # user overrides, deep-merged with config/default.yaml
 ├── data.db               # SQLite: call sessions, captions, suggestions, memory, FTS5 index
-├── speaker_profile.npy   # the user's voice feature
+├── speaker_profile.npz   # the user's voice feature and threshold
 ├── recordings/<session_id>.wav
 ├── models/               # faster-whisper model cache
 └── logs/phone_assistant.log

@@ -6,6 +6,7 @@ from phone_assistant.call.events import CallEvent, SpeakerRole, TranscriptLine
 from phone_assistant.memory.approval import MemoryApprovalService
 from phone_assistant.memory.importer import MemoryImporter
 from phone_assistant.memory.repository import MemoryRepository
+from phone_assistant.speaker.identifier import SpeakerIdentifier
 from phone_assistant.ui.bridge import EventBridge
 from phone_assistant.ui.call_window.window import CallPage
 from phone_assistant.ui.hotkeys import HotkeyManager
@@ -30,9 +31,6 @@ class _FakeSession:
         self.is_running = False
 
     def request_regenerate(self) -> None:
-        return None
-
-    def set_speaker_override(self, role: SpeakerRole) -> None:
         return None
 
 
@@ -109,7 +107,7 @@ def test_call_events_update_while_another_page_is_visible(qtbot, tmp_path):
             "transcript",
             TranscriptLine(
                 line_id="1",
-                speaker=SpeakerRole.HR,
+                speaker=SpeakerRole.REMOTE,
                 text_en="Tell me about yourself",
                 is_partial=False,
             ),
@@ -193,22 +191,24 @@ def test_warmup_failure_prompts_and_quits(qtbot, tmp_path, monkeypatch):
     assert not window._call_page.start_button.isEnabled()
 
 
-def test_setup_blocks_other_pages_until_finished(qtbot, tmp_path):
+def test_setup_blocks_other_pages_until_finished(qtbot, tmp_path, same_voice):
     # First-run setup stays inside the main window and unlocks the call page on Finish.
     finished = {"called": False}
 
     def _mark_done() -> None:
         finished["called"] = True
 
+    identifier = SpeakerIdentifier(tmp_path / "speaker_profile.npz")
     repo = MemoryRepository(tmp_path / "data.db")
+    setup_page = SetupPage(_config(), tmp_path, speaker_identifier=identifier)
     window = MainWindow(
         call_session=_FakeSession(),  # type: ignore[arg-type]
         bridge=EventBridge(),
         call_page=CallPage(),
         memory_page=MemoryPage(MemoryImporter(repo), MemoryApprovalService(repo)),
-        settings_page=SettingsPage(_config(), tmp_path),
+        settings_page=SettingsPage(_config(), tmp_path, identifier),
         review_page=ReviewPage(_FakeReview()),  # type: ignore[arg-type]
-        setup_page=SetupPage(_config(), tmp_path),
+        setup_page=setup_page,
         hotkeys=HotkeyManager({}),
         needs_setup=True,
         on_setup_finished=_mark_done,
@@ -218,7 +218,18 @@ def test_setup_blocks_other_pages_until_finished(qtbot, tmp_path):
     assert window.current_page() == "setup"
     window.show_page("call")
     assert window.current_page() == "setup"
-    window._setup_page.finish_button.click()
+    setup_page.next_button.click()
+    setup_page.next_button.click()
+    assert setup_page.finish_button.isVisible()
+    assert not setup_page.finish_button.isEnabled()
+    setup_page.finish_button.click()
+    assert not finished["called"]
+    assert window.current_page() == "setup"
+
+    identifier.enroll_samples(same_voice[: 16000 * 14], 16000)
+    setup_page._sync_step()
+    assert setup_page.finish_button.isEnabled()
+    setup_page.finish_button.click()
     assert finished["called"]
     assert window.current_page() == "call"
 

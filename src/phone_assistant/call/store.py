@@ -57,6 +57,8 @@ class CallStore:
             """
         )
         self._conn.commit()
+        self._conn.execute("UPDATE call_lines SET speaker = 'remote' WHERE speaker = 'hr'")
+        self._conn.commit()
 
     def start_session(self) -> str:
         session_id = str(uuid.uuid4())

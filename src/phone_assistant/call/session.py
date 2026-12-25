@@ -76,7 +76,6 @@ class CallSession:
         self._pipeline_thread: threading.Thread | None = None
         self._llm_thread: threading.Thread | None = None
         self._shutdown_thread: threading.Thread | None = None
-        self._force_speaker: SpeakerRole | None = None
         self._last_partial_id: str | None = None
         self._last_status_emit = 0.0
         self._lock = threading.Lock()
@@ -165,20 +164,14 @@ class CallSession:
         elif not self._running:
             self._stop_transcription()
 
-    def set_speaker_override(self, role: SpeakerRole) -> None:
-        self._force_speaker = role
-
-    def clear_speaker_override(self) -> None:
-        self._force_speaker = None
-
     def request_regenerate(self) -> None:
         if not self._session_id:
             return
         lines = self._store.list_lines(self._session_id)
-        hr_lines = [line for line in lines if line["speaker"] == SpeakerRole.HR.value and not line["is_partial"]]
-        if not hr_lines:
+        remote_lines = [line for line in lines if line["speaker"] == SpeakerRole.REMOTE.value and not line["is_partial"]]
+        if not remote_lines:
             return
-        last = hr_lines[-1]["text_en"]
+        last = remote_lines[-1]["text_en"]
         self._llm_queue.put(("suggest", last))
 
     def wait_until_idle(self) -> None:
@@ -272,7 +265,7 @@ class CallSession:
         latency_ms = (time.perf_counter() - started) * 1000
         if not result.text.strip():
             return
-        speaker = self._force_speaker or self._speaker_identifier.identify(segment.samples)
+        speaker = self._speaker_identifier.identify(segment.samples)
         words = [
             WordSpan(text=w.text, start_ms=w.start_ms, end_ms=w.end_ms, confidence=w.confidence)
             for w in result.words
@@ -319,7 +312,7 @@ class CallSession:
         if clarification:
             self._on_event(CallEvent("clarification", clarification))
 
-        if line.speaker == SpeakerRole.HR and line.text_en.strip().endswith("?"):
+        if line.speaker == SpeakerRole.REMOTE and line.text_en.strip().endswith("?"):
             self._run_suggestion(line.text_en)
 
     def _run_suggestion(self, question: str) -> None:

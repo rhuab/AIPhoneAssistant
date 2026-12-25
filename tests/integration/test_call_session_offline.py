@@ -45,7 +45,7 @@ def test_call_session_processes_mock_segment(tmp_path):
         translation=translation,
         suggestion=suggestion,
         clarification=ClarificationService(),
-        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker.npy"),
+        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker_profile.npz"),
         on_event=events.append,
     )
     voice = np.ones(int(16000 * 0.4), dtype=np.float32) * 0.2
@@ -98,7 +98,7 @@ def test_call_session_passes_configured_clarification_threshold(tmp_path):
             MemoryRetriever(MemoryRepository(db)),
         ),
         clarification=_CaptureClarification(),
-        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker.npy"),
+        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker_profile.npz"),
         on_event=lambda _event: None,
     )
     voice = np.ones(int(16000 * 0.4), dtype=np.float32) * 0.2

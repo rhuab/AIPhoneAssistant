@@ -29,11 +29,11 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 ## 3. Required coverage by module
 
-**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, an HR question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, stop returning while translation is still running, and Start not warming up ASR.
+**`call/`.** Start and stop must be idempotent. Cover event order and types, partials reusing `line_id`, only finals being persisted, a REMOTE question triggering a suggestion, `request_regenerate`, a partial appearing during continuous speech, stop returning while translation is still running, and Start not warming up ASR.
 
-**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. A single coalesced chunk that contains two pauses must emit two finals. Also cover recording WAV output, and the sound-check branches for low input, clipping, and pass.
+**`capture/`.** 350 ms of silence after speech produces a clause, 600 ms produces a final segment, continuous speech emits a partial on the configured interval, and buffers under 0.2 seconds are not cut. A single coalesced chunk that contains two pauses must emit two finals. Also cover recording WAV output, the sound-check branches for low input, clipping, and pass, the enrollment recording validation branches, and the 5-second `record_enrollment` default.
 
-**`speaker/`.** Return HR when not enrolled, identify ME after enrollment, and let a manual override win.
+**`speaker/`.** Return REMOTE when not enrolled. After enrollment, the same voice is ME and a different synthetic voice is REMOTE. A legacy `np.ones(8)` `.npy` profile is treated as not enrolled. Enrollment fails on too little voiced audio or clipping. A 5-second voiced recording can enroll. `delete_profile` removes the file.
 
 **`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, and confidence markup.
 
@@ -47,7 +47,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, and the self-check result.
 
-**`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. Start stays disabled until ASR is ready. `MainWindow` is the only application window. Process start keeps feature pages locked on the warmup page until `set_asr_ready(True)`. A final warmup failure shows an error and exits. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path.
+**`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. Start stays disabled until ASR is ready. `MainWindow` is the only application window. Process start keeps feature pages locked on the warmup page until `set_asr_ready(True)`. A final warmup failure shows an error and exits. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path. Voice enrollment records 5 seconds, and finishing enrollment on the setup or settings page must not crash the GUI.
 
 **`shared/`.** Cover path construction and database connection settings.
 
@@ -58,7 +58,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 - **A1.** First launch must complete setup in the main window — environment check, 10-second sound check, and voice enrollment — before the call, memory, review, and settings pages are usable.
 - **A2.** Imported resume and JD items all appear as `pending`. An unconfirmed item never appears in the basis of a reply.
 - **A3.** Every final English line has a Chinese translation. Low-confidence words are underlined, and the translation shows `[]`.
-- **A4.** After an HR question, show 2–3 English replies, 3 keywords, and a basis. If no memory matches, say so.
+- **A4.** After a REMOTE question, show 2–3 English replies, 3 keywords, and a basis. If no memory matches, say so.
 - **A5.** A low-confidence sentence that contains salary, a date, or a number shows a clarification prompt, and the hotkey surfaces the request-to-repeat phrase.
 - **A6.** Review lists key facts, and proposed memory items are `pending`.
 - **A7.** With local-only on and the network down, captions and translation keep working, and no cloud request is made.
@@ -72,7 +72,7 @@ Measure with the phone on speaker, 20–30 cm from the laptop microphone, in a q
 - A partial English caption appears within 0.8 seconds.
 - A final English caption appears within 1 second after a pause.
 - Chinese translation starts within 1 second after a final English line.
-- A reply suggestion appears within 2.5 seconds after an HR question ends.
+- A reply suggestion appears within 2.5 seconds after a REMOTE question ends.
 - Local ASR WER, measured by `eval/run_eval.py` on speakerphone samples, is at most 15%.
 - During a 60-minute call there is no crash, no UI freeze, and memory does not keep growing.
 
@@ -112,10 +112,10 @@ Before every release, on real hardware, in order:
 
 1. Complete first-time setup in the main window: environment check, 10s sound check, voice enrollment.
 2. Open the Memory page, import resume/JD, and confirm extracted items.
-3. Return to the Call page, start a call, play HR English audio from a phone speaker 20-30 cm from the laptop mic.
+3. Return to the Call page, start a call, play the other party's English from a phone speaker 20-30 cm from the laptop mic.
 4. Verify partial English captions appear within 0.8s and finals within 1s after pauses.
 5. Verify Chinese translation starts within 1s after final English line.
-6. Verify English reply suggestions appear within 2.5s after HR questions.
+6. Verify English reply suggestions appear within 2.5s after the other party's questions.
 7. Trigger low-confidence handling and use the repeat-request hotkey.
 8. Stop call, open the Review page, and confirm the key facts list and memory suggestions on the Memory page.
 9. Disable network (airplane mode) with local-only enabled; confirm subtitles continue.

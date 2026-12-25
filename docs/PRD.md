@@ -35,13 +35,13 @@ On first launch the main window shows a three-step setup before the call, memory
 
 - **Environment check.** Microphone subsystem, writable data directory, ffmpeg, and Ollama reachability.
 - **Sound check.** Record for 10 seconds, detect levels that are too quiet or clipping, and suggest an adjustment.
-- **Voice enrollment.** Record about 30 seconds of the user's own voice so speakers can be told apart.
+- **Voice enrollment.** Record about 5 seconds of the user's own voice so speakers can be told apart.
 
 ### F2 Live captions
 
 - The user can start and stop a call. The whole call is recorded, and recording can be disabled in config.
 - English captions are either partial (gray, replaceable) or final (locked in after a pause).
-- Each line is labeled with the speaker (HR, me, or unknown). A hotkey lets the user mark "I am speaking".
+- Each line is labeled `me` or `remote`, decided automatically from the enrolled voiceprint.
 - Low-confidence words are underlined.
 
 ### F3 Live translation

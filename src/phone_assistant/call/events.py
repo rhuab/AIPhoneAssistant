@@ -6,9 +6,8 @@ from typing import Any
 
 
 class SpeakerRole(str, Enum):
-    HR = "hr"
     ME = "me"
-    UNKNOWN = "unknown"
+    REMOTE = "remote"
 
 
 @dataclass(slots=True)

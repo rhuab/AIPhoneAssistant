@@ -63,7 +63,7 @@ def test_partial_is_replaced_by_final(qtbot):
     page.handle_transcript(
         TranscriptLine(
             line_id="partial-1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="What is your expected",
             is_partial=True,
         )
@@ -71,7 +71,7 @@ def test_partial_is_replaced_by_final(qtbot):
     page.handle_transcript(
         TranscriptLine(
             line_id="partial-1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="What is your expected salary",
             is_partial=True,
         )
@@ -79,7 +79,7 @@ def test_partial_is_replaced_by_final(qtbot):
     page.handle_transcript(
         TranscriptLine(
             line_id="final-2",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="What is your expected salary range?",
             is_partial=False,
         )
@@ -96,7 +96,7 @@ def test_html_special_characters_are_escaped(qtbot):
     page.handle_transcript(
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="<script>alert(1)</script>",
             is_partial=False,
         )
@@ -117,7 +117,7 @@ def test_low_confidence_underline_uses_constructor_threshold(qtbot):
     page.handle_transcript(
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="salary range",
             is_partial=False,
             words=[
@@ -134,7 +134,7 @@ def test_low_confidence_underline_uses_constructor_threshold(qtbot):
     default_page.handle_transcript(
         TranscriptLine(
             line_id="1",
-            speaker=SpeakerRole.HR,
+            speaker=SpeakerRole.REMOTE,
             text_en="salary range",
             is_partial=False,
             words=[

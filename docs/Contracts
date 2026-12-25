@@ -27,13 +27,13 @@ Event kinds:
 - `transcript`, payload `TranscriptLine`. Fires for every non-empty ASR result, both partial and final.
 - `translation`, payload `TranslationLine`. Fires after a final line is translated.
 - `clarification`, payload `ClarificationPayload`. Fires when a final line has low-confidence words or key facts.
-- `suggestion`, payload `SuggestionPayload`. Fires for an HR question, or a regenerate request.
+- `suggestion`, payload `SuggestionPayload`. Fires for a REMOTE question, or a regenerate request.
 - `status`, payload `StatusPayload`. Fires for every audio chunk, and after each pipeline step.
 
 Dataclasses:
 
 ```python
-class SpeakerRole(str, Enum): HR = "hr"; ME = "me"; UNKNOWN = "unknown"
+class SpeakerRole(str, Enum): ME = "me"; REMOTE = "remote"
 
 WordSpan(text: str, start_ms: int, end_ms: int, confidence: float)
 
@@ -72,9 +72,7 @@ class CallSession:
     session_id: str | None                 # read-only property
     def start(self) -> str                  # idempotent: returns the current session_id if already running
     def stop(self) -> None                  # idempotent
-    def set_speaker_override(self, role: SpeakerRole) -> None
-    def clear_speaker_override(self) -> None
-    def request_regenerate(self) -> None    # regenerate the suggestion for the latest final HR line
+    def request_regenerate(self) -> None    # regenerate the suggestion for the latest final REMOTE line
 ```
 
 ```python
@@ -118,6 +116,10 @@ class AudioRecorder:
 
 def run_sound_check(seconds=3.0, sample_rate=16000, device=None) -> SoundCheckResult
 SoundCheckResult(ok: bool, peak_level: float, message: str)
+
+def record_enrollment(seconds=5.0, sample_rate=16000, device=None) -> EnrollmentRecording
+EnrollmentRecording(ok: bool, samples: np.ndarray | None, message: str, peak_level: float)
+    # validation failures return ok=False and do not enroll
 ```
 
 ## 4. Speaker identification (`speaker/`)
@@ -125,9 +127,15 @@ SoundCheckResult(ok: bool, peak_level: float, message: str)
 ```python
 class SpeakerIdentifier:
     def __init__(self, enrollment_path: Path)   # load the file if it exists
-    def enroll(self, audio_path: Path) -> None  # accepts .wav or .npy; result is saved to enrollment_path
-    def identify(self, samples: np.ndarray) -> SpeakerRole   # returns HR if not enrolled
+    is_enrolled                                 # read-only property; False if the file is missing or not version-2
+    def enroll(self, audio_path: Path) -> None  # .wav only; result is saved to enrollment_path
+    def enroll_samples(self, samples: np.ndarray, sample_rate: int) -> None
+    def identify(self, samples: np.ndarray) -> SpeakerRole
+        # REMOTE if not enrolled; ME if cosine similarity >= the stored threshold, else REMOTE
+    def delete_profile(self) -> None
 ```
+
+The stored file is an `.npz` with `version=2`, a 38-d `feature`, and a `threshold`. The threshold is computed at enrollment as the mean cosine similarity of 3-second windows against the whole-recording profile, minus 2 times the standard deviation, clamped to `[0.5, 0.95]`. Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A 5-second recording can produce a valid profile: the 3-second threshold windows may include one full window plus a trailing piece, and the fallback threshold `0.75` is used when fewer than 2 windows are available. A segment with fewer than 0.3 seconds of voiced audio is classified `REMOTE`. A missing or old-format file, including a legacy 8-d `.npy` profile, is treated as not enrolled. Enrollment audio is never stored.
 
 ## 5. Transcription (`transcription/`)
 
@@ -347,7 +355,7 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
 
 **`hotkeys`**
 
-- `regenerate`, `shorter`, `repeat_request`, `i_am_speaking` (`str`): chords in `keyboard` library syntax.
+- `regenerate`, `shorter`, `repeat_request` (`str`): chords in `keyboard` library syntax.
 
 A new config key must, in the same change, get a default in `default.yaml`, land inside a section that `save_user_config` writes, and be listed in this section.
 
@@ -372,7 +380,7 @@ class CallPage(QWidget):
     start_button, stop_button: QPushButton
     compact_toggle: QCheckBox
     always_on_top_toggle: QCheckBox
-    regenerate_requested, repeat_requested, shorter_requested, me_speaking_requested: Signal
+    regenerate_requested, repeat_requested, shorter_requested: Signal
     def handle_transcript(self, line: TranscriptLine) -> None
     def handle_translation(self, line: TranslationLine) -> None
     def handle_suggestion(self, payload: SuggestionPayload) -> None
@@ -389,13 +397,13 @@ class HotkeyManager:
 
 `handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services. They must still run when another page is visible.
 
-`MainWindow.show_page("warmup")` is shown on process start until ASR warmup succeeds. While warmup is incomplete, `show_page` keeps the warmup page visible and Start stays disabled. `set_asr_ready(False, message)` shows `message` and exits. `MainWindow.show_page("setup")` is used only until first-run setup completes. After that, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
+`MainWindow.show_page("warmup")` is shown on process start until ASR warmup succeeds. While warmup is incomplete, `show_page` keeps the warmup page visible and Start stays disabled. `set_asr_ready(False, message)` shows `message` and exits. `MainWindow.show_page("setup")` is used until first-run setup completes, and again whenever the voiceprint is missing or old-format. After setup, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
 
 ## 11. Persistence schema (`data.db`)
 
 **`call_sessions`**, owned by `CallStore`. Columns: `id` (text primary key), `started_at`, `ended_at`, `recording_path`.
 
-**`call_lines`**, owned by `CallStore`. Columns: `session_id` (foreign key), `line_id`, `speaker`, `text_en`, `text_zh`, `is_partial`, `metadata_json` (`{"words": [...]}`).
+**`call_lines`**, owned by `CallStore`. Columns: `session_id` (foreign key), `line_id`, `speaker`, `text_en`, `text_zh`, `is_partial`, `metadata_json` (`{"words": [...]}`). Values of `speaker` are `me` or `remote`. On startup, `CallStore` migrates `call_lines.speaker` from `hr` to `remote`. The `UPDATE` is idempotent.
 
 **`call_suggestions`**, owned by `CallStore`. Columns: `session_id` (foreign key), `question_en`, `payload_json` (serialized `SuggestionPayload`).
 

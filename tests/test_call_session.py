@@ -57,7 +57,7 @@ def _build_session(tmp_path: Path, transcription: TranscriptionService | None = 
             MemoryRetriever(MemoryRepository(db)),
         ),
         clarification=ClarificationService(),
-        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker.npy"),
+        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker_profile.npz"),
         on_event=events.append,
     )
     return session, store, events
@@ -132,7 +132,7 @@ def test_event_order_partials_reuse_line_id_and_only_finals_persist(tmp_path: Pa
     assert lines[0]["text_en"] == finals[0].text_en
 
 
-def test_hr_question_triggers_suggestion_and_regenerate(tmp_path: Path):
+def test_remote_question_triggers_suggestion_and_regenerate(tmp_path: Path):
     session, store, events = _build_session(tmp_path)
     with (
         patch.object(MicrophoneCapture, "start", autospec=True),
@@ -152,12 +152,12 @@ def test_hr_question_triggers_suggestion_and_regenerate(tmp_path: Path):
         assert suggestions[1].payload.question_en == suggestions[0].payload.question_en
         session.stop()
     stored_lines = store.list_lines(session.session_id or "")
-    assert stored_lines[-1]["speaker"] == SpeakerRole.HR.value
+    assert stored_lines[-1]["speaker"] == SpeakerRole.REMOTE.value
 
 
-def test_manual_speaker_override_wins(tmp_path: Path):
-    session, _store, events = _build_session(tmp_path)
-    session.set_speaker_override(SpeakerRole.ME)
+def test_identify_is_the_only_speaker_source(tmp_path: Path):
+    session, store, events = _build_session(tmp_path)
+    assert not hasattr(session, "set_speaker_override")
     with (
         patch.object(MicrophoneCapture, "start", autospec=True),
         patch.object(MicrophoneCapture, "stop", autospec=True),
@@ -173,8 +173,10 @@ def test_manual_speaker_override_wins(tmp_path: Path):
         if event.kind == "transcript" and not event.payload.is_partial
     ]
     assert finals
-    assert finals[0].speaker == SpeakerRole.ME
-    assert not any(event.kind == "suggestion" for event in events)
+    assert finals[0].speaker == SpeakerRole.REMOTE
+    stored_lines = store.list_lines(session.session_id or "")
+    assert stored_lines[-1]["speaker"] == SpeakerRole.REMOTE.value
+    assert any(event.kind == "suggestion" for event in events)
 
 
 class _RestartableWorker:
@@ -354,7 +356,7 @@ def test_stop_returns_while_translation_is_still_running(tmp_path: Path):
             MemoryRetriever(MemoryRepository(db)),
         ),
         clarification=ClarificationService(),
-        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker.npy"),
+        speaker_identifier=SpeakerIdentifier(tmp_path / "speaker_profile.npz"),
         on_event=events.append,
     )
     with (

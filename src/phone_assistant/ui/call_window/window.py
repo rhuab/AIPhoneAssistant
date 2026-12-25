@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 
 from phone_assistant.call.events import (
     ClarificationPayload,
+    SpeakerRole,
     StatusPayload,
     SuggestionPayload,
     TranscriptLine,
@@ -27,7 +28,6 @@ class CallPage(QWidget):
     regenerate_requested = Signal()
     repeat_requested = Signal()
     shorter_requested = Signal()
-    me_speaking_requested = Signal()
 
     def __init__(self, confidence_threshold: float = 0.55) -> None:
         super().__init__()
@@ -176,7 +176,13 @@ class CallPage(QWidget):
         for word in uncertain:
             escaped_word = html.escape(word)
             text = text.replace(escaped_word, f"<u>{escaped_word}</u>")
-        speaker = html.escape(line.speaker.value)
+        if line.speaker == SpeakerRole.ME:
+            speaker_label = "Me"
+        elif line.speaker == SpeakerRole.REMOTE:
+            speaker_label = "Remote"
+        else:
+            speaker_label = line.speaker.value
+        speaker = html.escape(speaker_label)
         return f"<p style='{style}'><b>{speaker}:</b> {text}</p>"
 
     def _refresh_transcript_view(self) -> None:

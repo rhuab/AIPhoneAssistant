@@ -7,7 +7,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-import numpy as np
 from PySide6.QtWidgets import QApplication
 
 from phone_assistant.call.session import CallSession
@@ -56,16 +55,22 @@ def _setup_marker(data_dir: Path) -> Path:
     return data_dir / ".setup_complete"
 
 
+def _speaker_profile_path(data_dir: Path) -> Path:
+    return data_dir / "speaker_profile.npz"
+
+
+def _remove_legacy_speaker_profile(data_dir: Path) -> None:
+    legacy = data_dir / "speaker_profile.npy"
+    if legacy.exists():
+        legacy.unlink()
+
+
 def _needs_setup_wizard(data_dir: Path) -> bool:
     if os.environ.get("PHONE_ASSISTANT_SKIP_WIZARD") == "1":
         return False
-    return not _setup_marker(data_dir).exists()
-
-
-def _ensure_speaker_profile(data_dir: Path) -> None:
-    path = data_dir / "speaker_profile.npy"
-    if not path.exists():
-        np.save(path, np.ones(8, dtype=np.float32))
+    if not _setup_marker(data_dir).exists():
+        return True
+    return not SpeakerIdentifier(_speaker_profile_path(data_dir)).is_enrolled
 
 
 def _mark_setup_complete(data_dir: Path) -> None:
@@ -73,7 +78,6 @@ def _mark_setup_complete(data_dir: Path) -> None:
 
 
 def _complete_setup(data_dir: Path) -> None:
-    _ensure_speaker_profile(data_dir)
     _mark_setup_complete(data_dir)
 
 
@@ -131,7 +135,7 @@ def build_app() -> AppBundle:
     data_dir = Path(config["app"]["resolved_data_dir"])
     setup_logging(logs_dir(data_dir))
     run_self_check(config, data_dir)
-    _ensure_speaker_profile(data_dir)
+    _remove_legacy_speaker_profile(data_dir)
 
     db_path = database_path(data_dir)
     rec_dir = recordings_dir(data_dir)
@@ -165,7 +169,7 @@ def build_app() -> AppBundle:
     translation = TranslationService(translate_router, config)
     suggestion = SuggestionService(suggest_router, config, memory_retriever)
     clarification = ClarificationService()
-    speaker = SpeakerIdentifier(data_dir / "speaker_profile.npy")
+    speaker = SpeakerIdentifier(_speaker_profile_path(data_dir))
 
     store = CallStore(db_path, rec_dir)
     bridge = EventBridge()
@@ -192,16 +196,14 @@ def build_app() -> AppBundle:
         bridge=bridge,
         call_page=CallPage(confidence_threshold=config["asr"]["confidence_threshold"]),
         memory_page=MemoryPage(importer, approval),
-        settings_page=SettingsPage(config, data_dir),
+        settings_page=SettingsPage(config, data_dir, speaker),
         review_page=ReviewPage(review),
-        setup_page=SetupPage(config, data_dir),
+        setup_page=SetupPage(config, data_dir, speaker_identifier=speaker),
         hotkeys=hotkeys,
         needs_setup=needs_setup,
         on_setup_finished=lambda: _complete_setup(data_dir),
         features_ready=False,
     )
-    if not needs_setup:
-        _ensure_speaker_profile(data_dir)
     warmup_bridge = WarmupBridge()
     warmup_bridge.progress.connect(main.set_warmup_status)
     warmup_bridge.finished.connect(main.set_asr_ready)
