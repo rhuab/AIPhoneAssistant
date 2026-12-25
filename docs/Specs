@@ -88,11 +88,16 @@ Audio is treated as 16 kHz. Frames are 25 ms with a 10 ms hop. Each frame is mul
 
 A frame is voiced when its energy is above the segment's maximum frame energy minus 35 dB. The feature is the mean and standard deviation of c1..c19, concatenated (38-d) and L2-normalized.
 
-Enrollment splits the roughly 5-second recording into 3-second windows. A 5-second clip typically yields one full window plus a trailing piece of at least 1.5 seconds. The profile is the whole-recording feature. The threshold is the mean cosine similarity of the windows against that profile, minus 2 times the standard deviation, clamped to `[0.5, 0.95]`. If fewer than 2 windows are available, the threshold is `0.75`. Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A rejected recording does not write a profile.
+Enrollment splits the roughly 5-second recording into 3-second windows. A 5-second clip typically yields one full window plus a trailing piece of at least 1.5 seconds. The profile is the whole-recording feature. The threshold is the mean cosine similarity of the windows against that profile, minus 2 times the standard deviation, clamped to `[0.5, 0.95]`. If fewer than 2 windows are available, the threshold is `0.75`.
 
-The stored `speaker_profile.npz` holds `version=2`, the 38-d `feature`, and the `threshold`. Enrollment audio is never stored. A missing file, or any file that is not this version-2 format (including a legacy `np.ones(8)` `.npy` profile), is treated as not enrolled.
+`identify` compares the segment feature to the stored profile by cosine similarity. Judgment results:
 
-`identify` compares the segment feature to the stored profile by cosine similarity. Similarity at or above the stored threshold means `SpeakerRole.ME`; otherwise the segment is `SpeakerRole.REMOTE`. If the user is not enrolled, every segment is REMOTE. A segment with fewer than 0.3 seconds of voiced audio is classified REMOTE because the feature is unreliable. There is no manual override.
+- Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A rejected recording does not write a profile.
+- The stored `speaker_profile.npz` holds `version=2`, the 38-d `feature`, and the `threshold`. Enrollment audio is never stored.
+- A missing file, or any file that is not this version-2 format (including a legacy `np.ones(8)` `.npy` profile), is treated as not enrolled.
+- If the user is not enrolled, `identify` returns `REMOTE`.
+- A segment with fewer than 0.3 seconds of voiced audio is classified `REMOTE` because the feature is unreliable.
+- Similarity at or above the stored threshold means `ME`; otherwise `REMOTE`. There is no manual override.
 
 ## 6. LLM routing (`llm/`)
 
@@ -112,10 +117,17 @@ When `local_only` is off and `provider` is anything else, including `cloud`, the
 ### 6.3 Timeout
 `LLMRouter._with_timeout` checks elapsed time before taking the next chunk, and raises `TimeoutError` once `timeout_ms` is exceeded, which triggers fallback. If the primary already produced some output and then fails, `chat()` returns only the fallback text and does not concatenate the two streams.
 
+### 6.4 Primary and fallback models
+
+Translation and suggestions share one rule. Read `local_model` and `cloud_model` from the service's own config section (`translate` or `suggest`). When `app.local_only` is on, send the local/Ollama model as both primary and fallback. When `local_only` is off and that section's `provider` is `local`, the primary model is `local_model` and the fallback is `cloud_model`. Otherwise the primary is `cloud_model` and the fallback is `local_model`.
+
 ## 7. Transcription (`transcription/`)
 
 ### 7.1 Local Whisper
-`LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel` from the bundled directory for `asr.local_model`, with `device="cuda"`, the configured `compute_type`, and `local_files_only=True`. Development reads `<repo>/models/<local_model>/`. A frozen build reads `models/<local_model>/` next to the executable. The provider raises if `model.bin` is missing and never downloads weights. Developer scripts fetch those files into the local `models/` cache before start, test, and package. Transcribe options: `language=en`, `beam_size=1`, `vad_filter=False` because the segmenter already cuts utterances. Finals use `word_timestamps=True`; partials skip word timestamps. Process-start warmup transcribes a short tone on the final path so the model and word alignment are loaded before any feature page is usable. Warmup does not fall back to another provider; a failed load is retried at initialization and, if it still fails, the app exits. Word confidence comes from `word.probability`. If local Whisper cannot be constructed, `TranscriptionService` does not keep `active_provider` as `local`; the status name becomes `mock`.
+- **Loading.** `LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel` from the bundled directory for `asr.local_model`, with `device="cuda"`, the configured `compute_type`, and `local_files_only=True`. Development reads `<repo>/models/<local_model>/`. A frozen build reads `models/<local_model>/` next to the executable. The provider raises if `model.bin` is missing and never downloads weights. Developer scripts fetch those files into the local `models/` cache before start, test, and package. If local Whisper cannot be constructed, `TranscriptionService` does not keep `active_provider` as `local`; the status name becomes `mock`.
+- **Decoding.** Transcribe options: `language=en`, `beam_size=1`, `vad_filter=False` because the segmenter already cuts utterances. Finals use `word_timestamps=True`; partials skip word timestamps.
+- **Warmup.** Process-start warmup transcribes a short tone on the final path so the model and word alignment are loaded before any feature page is usable. Warmup does not fall back to another provider; a failed load is retried at initialization and, if it still fails, the app exits.
+- **Confidence.** Word confidence comes from `word.probability`.
 
 ### 7.2 Cloud ASR
 `CloudAsrProvider` converts samples to 16-bit PCM WAV and `POST`s `{cloud_base_url}/audio/transcriptions` with `model=whisper-1` and `response_format=verbose_json`. Word confidence is fixed at 0.85 because the API does not provide it. The API key is read by `bootstrap` via `get_secret` and passed into the provider constructor. Cloud ASR is not constructed when `local_only` is true.
@@ -141,13 +153,13 @@ Translate the following HR interview English into concise Chinese. Keep [word?] 
 <English with [word?] markers>
 ```
 
-Models follow the active provider: when `translate.provider` is `local`, the primary model is `translate.local_model` and the fallback model is `translate.cloud_model`; when the provider is `cloud`, the primary is `translate.cloud_model` and the fallback is `translate.local_model`. Under `local_only`, only the local/Ollama model is sent. The service calls `router.chat` (streaming internally, returned as one string), strips whitespace, and copies `active_provider`.
+Model names follow section 6.4. The service calls `router.chat` (streaming internally, returned as one string), strips whitespace, and copies `active_provider`.
 
 ## 9. Reply suggestions (`suggestion/`)
 
 1. `MemoryRetriever.retrieve_for_question(question, limit=3)` fetches related memories.
 2. The prompt says to use only the confirmed memories listed below; if nothing fits, give a cautious generic answer and say that no direct experience was found. It asks for JSON (`replies` with 2–3 sentences, 3 `keywords`, `basis_summaries`), then appends the question and memories formatted as `[id] title\ncontent`.
-3. `router.chat`. Models follow the active provider: when `suggest.provider` is `local`, the primary model is `suggest.local_model` and the fallback is `suggest.cloud_model`; when the provider is `cloud`, the primary is `suggest.cloud_model` and the fallback is `suggest.local_model`. Under `local_only`, only the local/Ollama model is sent.
+3. `router.chat`. Model names follow section 6.4.
 4. `_parse_json`: regex from the first `{` to the last `}`, then `json.loads`. On failure return `{}` and fill a default reply.
 5. `memory_ids` come from the retrieval result, not from the model, so only confirmed items are cited.
 
@@ -216,4 +228,4 @@ MainWindow
 
 ## 15. Evaluation script (`eval/run_eval.py`)
 
-Reads `eval/samples/manifest.jsonl` (one `{"audio": "...wav", "reference": "..."}` per line), transcribes each file with local Whisper (or `--use-mock`) in final mode, computes word-level Levenshtein WER (split on whitespace, lowercased), and prints JSON with the average and per-file results.
+Dataset fields, CLI, and phone20 collection are in [Contracts](Contracts) section 12. Acceptance procedure is in [TESTING.md](TESTING.md) section 4.3. The script transcribes with local Whisper (or `--use-mock`) and scores WER after English normalization in `eval/metrics.py`: lowercase, strip punctuation, split on whitespace, then word-level Levenshtein.
