@@ -50,7 +50,8 @@ def run_self_check(config: dict, data_dir: Path) -> SelfCheckResult:
         result.messages.append(f"Bundled ASR model found: {model_path}")
     else:
         result.warnings.append(
-            f"Bundled ASR model missing at {model_path}; local Whisper cannot start without it."
+            f"Bundled ASR model missing at {model_path}; "
+            "run scripts/fetch_asr_model.py before local start. Local Whisper cannot start without it."
         )
 
     _check_llm_availability(config, result)

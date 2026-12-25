@@ -20,7 +20,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 These rules apply to every test stage and to release validation:
 
-- Always prepare the application for the stage you are testing: source install for unit tests, `deploy.ps1` for staged integration tests, `package.ps1` before installer smoke tests.
+- Always prepare the application for the stage you are testing: source install for unit tests, `deploy.ps1` for staged integration tests, `package.ps1` before installer smoke tests. `test.ps1` and `deploy.ps1` download local ASR weights when the `models/` cache is missing, and reuse that cache when it is complete. Pytest itself must not call Hugging Face.
 - Use incremental deploy during local work; use `deploy.ps1 -Clean` or `-ForceBuild` when dependencies, the PyInstaller spec, or Qt/PySide6 versions change.
 - Run integration tests against the staged application in `dist/phone-assistant/`, not against `py -m phone_assistant` on the developer PATH.
 - Do not rely on IDE-specific environment variables or a global Qt install to make the executable run.
@@ -56,6 +56,8 @@ These rules apply to every test stage and to release validation:
 **`speaker/`.** Return REMOTE when not enrolled. After enrollment, the same voice is ME and a different synthetic voice is REMOTE. A legacy `np.ones(8)` `.npy` profile is treated as not enrolled. Enrollment fails on too little voiced audio or clipping. A 5-second voiced recording can enroll. `delete_profile` removes the file.
 
 **`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, confidence markup, loading a bundled local model directory with `local_files_only`, and refusing to download when those weights are missing.
+
+**ASR model fetch script.** Cover reusing a complete local cache without downloading, downloading when the cache is missing, treating a Git LFS pointer as a missing cache, and the mocked HTTP fallback writing the required files.
 
 **`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced. A disabled translation or suggestion service must not call the LLM.
 

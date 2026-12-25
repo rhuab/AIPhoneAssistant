@@ -37,7 +37,13 @@ py -3.12 -m pip install -e ".[eval]"
 ollama pull qwen2.5:7b-instruct-q4_K_M
 ```
 
-The Whisper model `large-v3-turbo` is stored in `models/large-v3-turbo/` in this repository. Local runs and packaged builds load that directory directly. The application does not download ASR weights at runtime. After clone, run `git lfs pull` if `models/large-v3-turbo/model.bin` is missing.
+The Whisper model `large-v3-turbo` lives in `models/large-v3-turbo/`. Those weight files are not stored in git. `.\scripts\run.ps1` (real mode), `.\scripts\test.ps1`, `.\scripts\deploy.ps1`, and `.\scripts\package.ps1` download them first. If the local directory already contains a complete cache, the download is skipped. The application itself does not download ASR weights at runtime. To fetch manually:
+
+```powershell
+py -3.12 scripts/fetch_asr_model.py
+```
+
+Set `HF_ENDPOINT` when Hugging Face must be reached through a mirror.
 
 ## 3. Commands (build, deploy, package)
 
@@ -52,7 +58,7 @@ Three pipeline stages are kept separate:
 **Daily development**
 
 ```powershell
-.\scripts\run.ps1              # self-check + real mode; uses project .\data
+.\scripts\run.ps1              # fetch ASR cache if needed, self-check + real mode; uses project .\data
 .\scripts\run.ps1 -Mock          # mock ASR/LLM for UI demos
 .\scripts\run.ps1 -SkipInstall   # skip pip when deps are already current
 ```
@@ -62,8 +68,8 @@ Three pipeline stages are kept separate:
 **Tests**
 
 ```powershell
-.\scripts\test.ps1 -Type Unit          # pytest on the source tree only
-.\scripts\test.ps1 -Type Integration   # deploy.ps1, then tests/staged/
+.\scripts\test.ps1 -Type Unit          # fetch ASR cache if needed, then pytest on the source tree
+.\scripts\test.ps1 -Type Integration   # fetch ASR cache if needed, deploy.ps1, then tests/staged/
 .\scripts\test.ps1                     # unit, then integration (default All)
 ```
 
@@ -99,7 +105,8 @@ py -3.12 -m phone_assistant
 
 - **`PHONE_ASSISTANT_MOCK`**: `1` or `0`. A value of `1` replaces LLM and ASR with mocks, forces local-only, and does not start the ASR worker.
 - **`PHONE_ASSISTANT_DATA_DIR`**: absolute path of the user data directory. When set, it wins over `app.host_data_dir` and `%LOCALAPPDATA%`. Development scripts set it to the project `data` directory when it is unset.
-- **`PHONE_ASSISTANT_MODELS_DIR`**: optional override for the bundled ASR models directory. When unset, development uses `<repo>/models` and a packaged build uses `models` next to the executable.
+- **`PHONE_ASSISTANT_MODELS_DIR`**: optional override for the bundled ASR models directory. When unset, development uses `<repo>/models` and a packaged build uses `models` next to the executable. The fetch script writes into this directory.
+- **`HF_ENDPOINT`**: optional Hugging Face Hub base URL used by `scripts/fetch_asr_model.py`. Defaults to `https://huggingface.co`.
 - **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without showing the main window, for tests and CI.
 - **`PHONE_ASSISTANT_SKIP_WIZARD`**: `1` skips first-run setup and opens the call page. Used by tests and local demos.
 - **`LOCALAPPDATA`**: the system default. It determines the default data directory when neither `PHONE_ASSISTANT_DATA_DIR` nor `app.host_data_dir` is set.
@@ -192,9 +199,10 @@ py -3.12 -m ruff format --check src tests
 
 ## 9. ASR evaluation
 
-1. Put labeled WAV files, 16 kHz mono, in `eval/samples/`. Real recordings stay gitignored. The public VCTK subset in `eval/samples/vctk20/` is tracked. The phone20-vctk helper sources are tracked; `prepare.py build` outputs stay gitignored.
-2. Write `eval/samples/manifest.jsonl`, one object per line: `{"audio": "hr_sample.wav", "reference": "what is your expected salary range"}`.
-3. Run:
+1. Fetch the local ASR model if needed: `py -3.12 scripts/fetch_asr_model.py`. A complete `models/large-v3-turbo/` cache is reused.
+2. Put labeled WAV files, 16 kHz mono, in `eval/samples/`. Real recordings stay gitignored. The public VCTK subset in `eval/samples/vctk20/` is tracked. The phone20-vctk helper sources are tracked; `prepare.py build` outputs stay gitignored.
+3. Write `eval/samples/manifest.jsonl`, one object per line: `{"audio": "hr_sample.wav", "reference": "what is your expected salary range"}`.
+4. Run:
 
 ```powershell
 py -3.12 eval/run_eval.py                  # local Whisper
@@ -212,7 +220,7 @@ The output is JSON with `average_wer` and a row per sample.
 ```
 
 - PyInstaller spec: `packaging/phone_assistant.spec`. Onedir, no console window. Bundles `config/default.yaml` under `_internal/config/`, PySide6 platform plugins, optional NVIDIA CUDA DLLs from the `[asr]` wheels, and hidden imports for `faster_whisper` / `ctranslate2`.
-- `deploy.ps1` runs PyInstaller when `packaging/phone_assistant.spec`, `pyproject.toml`, or `config/default.yaml` change (fingerprint in `build/deploy-fingerprint.txt`), then always copies `models/` beside the executable. Deploy fails the layout check if Qt plugins, config, or `model.bin` are missing.
+- `deploy.ps1` downloads the ASR model when the local cache is missing, runs PyInstaller when `packaging/phone_assistant.spec`, `pyproject.toml`, or `config/default.yaml` change (fingerprint in `build/deploy-fingerprint.txt`), then always copies `models/` beside the executable. Deploy fails the layout check if Qt plugins, config, or `model.bin` are missing.
 - Inno Setup script: `packaging/installer.iss`. `package.ps1` requires `iscc` on PATH.
 - A new release must update the version in three places: `pyproject.toml`, `src/phone_assistant/__init__.py`, and `packaging/installer.iss`.
 - The build does not include Ollama. The user still has to provide the local LLM. See section 2.
@@ -222,7 +230,7 @@ The output is JSON with `average_wer` and a row per sample.
 
 **`No module named pytest`.** Dev dependencies are not installed. Run `py -3.12 -m pip install -e ".[dev]"`.
 
-**Captions always show the same line, "What is your expected salary range?"** Mock ASR is active. Either `PHONE_ASSISTANT_MOCK=1` is set, or local Whisper failed to initialize. Check that `[asr]` is installed, CUDA is available, and `models/large-v3-turbo/model.bin` exists.
+**Captions always show the same line, "What is your expected salary range?"** Mock ASR is active. Either `PHONE_ASSISTANT_MOCK=1` is set, or local Whisper failed to initialize. Check that `[asr]` is installed, CUDA is available, and `models/large-v3-turbo/model.bin` exists. If the weights are missing, run `py -3.12 scripts/fetch_asr_model.py`.
 
 **Self-check says Ollama is unreachable.** Run `ollama serve` and confirm `llm.ollama_base_url`.
 

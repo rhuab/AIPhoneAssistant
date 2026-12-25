@@ -340,7 +340,7 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str],
 **`asr`**
 
 - `provider` and `fallback` (`local`, `cloud`, or `mock`): primary and fallback ASR.
-- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters. `local_model` is the subdirectory name under the bundled `models/` folder, default `large-v3-turbo`. Local ASR loads that directory with `local_files_only` and does not download weights.
+- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters. `local_model` is the subdirectory name under the bundled `models/` folder, default `large-v3-turbo`. Local ASR loads that directory with `local_files_only` and does not download weights. Developer scripts fetch missing weights into that folder before start, test, and package.
 - `confidence_threshold` (`float`): low-confidence threshold.
 
 **`translate` and `suggest`**
@@ -372,7 +372,7 @@ A new config key must, in the same change, get a default in `default.yaml`, land
 
 - `default_config_path()`: `<repo>/config/default.yaml` in development; when the process is frozen (PyInstaller), `config/default.yaml` inside the bundle root (`sys._MEIPASS`).
 - `bundled_models_dir()`: `<repo>/models` in development; when frozen, `models/` next to `phone-assistant.exe` unless `PHONE_ASSISTANT_MODELS_DIR` is set.
-- `asr_model_path` / `require_asr_model_path`: resolve a model name under `bundled_models_dir()`; `require_asr_model_path` raises if `model.bin` is missing (no runtime download).
+- `asr_model_path` / `require_asr_model_path`: resolve a model name under `bundled_models_dir()`; `require_asr_model_path` raises if `model.bin` is missing (no runtime download). Weight files are gitignored; `scripts/fetch_asr_model.py` fills the cache when they are absent.
 
 ## 10. UI contract (`ui/`)
 

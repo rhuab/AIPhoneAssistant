@@ -8,10 +8,6 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Get-RepoRoot -ScriptRoot $PSScriptRoot
 Set-Location $repoRoot
 $stagedDir = Get-StagedDir -RepoRoot $repoRoot
-$modelMarker = Join-Path $repoRoot "models\large-v3-turbo\model.bin"
-if (-not (Test-Path $modelMarker)) {
-    throw "Bundled ASR model missing: $modelMarker"
-}
 
 if ($Clean) {
     foreach ($path in @((Join-Path $repoRoot "dist"), (Join-Path $repoRoot "build"))) {
@@ -23,6 +19,12 @@ if ($Clean) {
 
 Write-Host "Installing build dependencies (dev + asr)..."
 py -3.12 -m pip install -e ".[dev,asr]" | Out-Host
+
+Invoke-AsrModelFetch -RepoRoot $repoRoot
+$modelMarker = Join-Path $repoRoot "models\large-v3-turbo\model.bin"
+if (-not (Test-Path $modelMarker)) {
+    throw "Local ASR model missing after download: $modelMarker"
+}
 
 $exePath = Join-Path $stagedDir "phone-assistant.exe"
 $needsBuild = $ForceBuild -or $Clean -or (-not (Test-Path $exePath)) -or (Test-DeployFingerprintChanged -RepoRoot $repoRoot)

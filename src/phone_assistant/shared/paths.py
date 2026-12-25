@@ -93,7 +93,7 @@ def require_asr_model_path(model_name: str) -> Path:
     if not marker.is_file():
         raise FileNotFoundError(
             f"Bundled ASR model not found at {path}. "
-            "Place the faster-whisper CTranslate2 files in that directory; "
+            "Download the faster-whisper CTranslate2 files with scripts/fetch_asr_model.py; "
             "the application does not download models at runtime."
         )
     return path

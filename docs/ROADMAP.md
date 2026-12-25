@@ -130,3 +130,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Local ASR now loads the bundled `models/large-v3-turbo` weights from the repository or the install directory. Runtime download is disabled, and packaging copies that folder into the installer payload.
 - **2026-12-25.** Split build, deploy, and package scripts; staged integration tests; frozen default config path and packaged CUDA DLL lookup for the ASR worker.
 - **2026-12-25.** Startup self-check now detects an unusable translation LLM. Live transcription skips translation and suggestion API calls in that case, instead of retrying Ollama timeouts and cloud 401s on every caption.
+- **2026-12-25.** Local ASR weights are no longer stored in git. Start, test, and package scripts download them into `models/` when the local cache is missing, and reuse that cache when it is complete. Runtime download stays disabled.

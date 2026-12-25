@@ -155,7 +155,7 @@ AIPhoneAssistant/
 └── logs/phone_assistant.log
 ```
 
-Local ASR weights live in the repository `models/` directory in development, and next to `phone-assistant.exe` after packaging. They are not stored in the user data directory.
+Local ASR weights live in the repository `models/` directory in development, and next to `phone-assistant.exe` after packaging. They are not stored in git or in the user data directory. Development scripts download them into `models/` when the local cache is missing.
 
 `CallStore` and `MemoryRepository` share `data.db`, but each owns its own tables and neither reads the other's tables directly. `review/` goes through their public methods.
 
@@ -163,7 +163,7 @@ Local ASR weights live in the repository `models/` directory in development, and
 
 - **PySide6** draws the UI (`ui/`).
 - **sounddevice, soundfile, and numpy** handle capture, WAV I/O, and features (`capture/`, `speaker/`).
-- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`). Weights come from the bundled `models/<local_model>/` directory and are not downloaded at runtime.
+- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`). Weights come from the bundled `models/<local_model>/` directory. The application does not download them at runtime.
 - **httpx** talks to Ollama, OpenAI-compatible APIs, and cloud ASR (`llm/providers/`, `transcription/providers/cloud.py`).
 - **keyring** stores secrets in Windows Credential Manager (`settings/credentials.py`).
 - **keyboard** registers global hotkeys (`ui/hotkeys.py`).

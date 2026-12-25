@@ -13,6 +13,8 @@ $env:QT_QPA_PLATFORM = "offscreen"
 
 py -3.12 -m pip install -e ".[dev]" | Out-Host
 
+Invoke-AsrModelFetch -RepoRoot $repoRoot
+
 if ($Type -eq "Unit" -or $Type -eq "All") {
     Write-Host "Running unit tests (source tree)..."
     if ($Type -eq "Unit") {

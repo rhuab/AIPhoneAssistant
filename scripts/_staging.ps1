@@ -55,6 +55,15 @@ function Save-DeployFingerprint {
     Get-DeployFingerprint -RepoRoot $RepoRoot | Set-Content -Path $fingerprintPath -Encoding UTF8
 }
 
+function Invoke-AsrModelFetch {
+    param([string]$RepoRoot)
+    Write-Host "Ensuring local ASR model is present..."
+    py -3.12 (Join-Path $RepoRoot "scripts\fetch_asr_model.py")
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to download the local ASR model."
+    }
+}
+
 function Sync-StagedModels {
     param(
         [string]$RepoRoot,

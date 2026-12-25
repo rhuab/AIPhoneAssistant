@@ -23,7 +23,7 @@ Mock mode (`PHONE_ASSISTANT_MOCK=1`) is used in tests to avoid GPU/model depende
 
 See the plan document for module boundaries under `src/phone_assistant/`.
 
-Installed builds store user data in `%LOCALAPPDATA%\\AIPhoneAssistant`. Development scripts use the project `data` directory. Local ASR weights live in `models/large-v3-turbo/` and are copied into the packaged build; the app does not download them at runtime.
+Installed builds store user data in `%LOCALAPPDATA%\\AIPhoneAssistant`. Development scripts use the project `data` directory. Local ASR weights live in `models/large-v3-turbo/` and are copied into the packaged build. They are not stored in git: start, test, and package scripts download them when the local cache is missing. The app does not download them at runtime.
 
 ## Deploy and installer
 

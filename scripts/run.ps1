@@ -25,6 +25,10 @@ if (-not $SkipInstall) {
     Write-Host "Skipping pip install (-SkipInstall)."
 }
 
+if (-not $Mock) {
+    Invoke-AsrModelFetch -RepoRoot $repoRoot
+}
+
 if (-not $SkipSelfCheck) {
     Write-Host "Running startup self-check..."
     py -3.12 -c "from phone_assistant.settings.config import load_config; from phone_assistant.settings.self_check import run_self_check; from pathlib import Path; cfg=load_config(); print(run_self_check(cfg, Path(cfg['app']['resolved_data_dir'])))" | Out-Host

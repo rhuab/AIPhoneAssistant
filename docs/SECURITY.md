@@ -8,7 +8,7 @@ The application handles highly sensitive data: call recordings, transcripts of b
 
 **Global keyboard hook** (`keyboard` library). Used for global hotkeys. Register only the chords listed in config. Do not record, store, or upload any keystrokes. Call `HotkeyManager.clear()` on exit to release the hook.
 
-**Network.** Used for Ollama on localhost, and for cloud LLM and ASR. Reach only the configured `ollama_base_url` and `cloud_base_url`. When `local_only=true`, no non-loopback request is allowed. Local ASR loads bundled weights from disk and must not download a model at runtime.
+**Network.** Used for Ollama on localhost, and for cloud LLM and ASR. Reach only the configured `ollama_base_url` and `cloud_base_url`. When `local_only=true`, no non-loopback request is allowed. Local ASR loads bundled weights from disk and must not download a model at runtime. Developer scripts may download those weights into `models/` before start, test, or package; that download is outside the running application and does not send call audio or transcripts.
 
 **Filesystem.** Used for the user data directory. Write only under the resolved data directory — `%LOCALAPPDATA%\AIPhoneAssistant`, `app.host_data_dir`, or `PHONE_ASSISTANT_DATA_DIR` — plus files the user explicitly picks in a dialog. The application may read bundled ASR weights from the repository `models/` directory in development, or from `models/` next to the installed executable.
 
@@ -77,7 +77,7 @@ Rules:
 
 - A new dependency needs a clear justification: state why the standard library and existing dependencies are not enough. Prefer packages that are actively maintained and license-compatible.
 - Before a release, check dependencies for known vulnerabilities, for example with `pip-audit`.
-- The installer must not bundle any API key or test data. Real call recordings and locally collected phone20 audio must not be committed. The public VCTK subset in `eval/samples/vctk20/` is tracked. The `eval/samples/phone20-vctk/` helper sources (`README.md`, `prepare.py`) are tracked; build outputs and recordings in that directory stay gitignored. Other files under `eval/samples/` stay gitignored.
+- The installer must not bundle any API key or test data. Real call recordings and locally collected phone20 audio must not be committed. Local ASR weight files under `models/` must not be committed. The public VCTK subset in `eval/samples/vctk20/` is tracked. The `eval/samples/phone20-vctk/` helper sources (`README.md`, `prepare.py`) are tracked; build outputs and recordings in that directory stay gitignored. Other files under `eval/samples/` stay gitignored.
 - Tests must not call real external APIs.
 
 ## 8. Security checklist (PR self-review)
