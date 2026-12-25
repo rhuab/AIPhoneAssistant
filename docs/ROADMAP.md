@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-24. Current version: 0.1.0, scaffold stage.
+Last updated: 2026-12-25. Current version: 0.1.0, scaffold stage.
 
 Status words used below: done, partial, or not started. This document is the only place that records open defects and unfinished work.
 
@@ -30,7 +30,7 @@ The project has a full module skeleton, a single-window UI, dependency injection
 
 **Packaging and install: partial.** The PyInstaller spec and Inno Setup script exist. Config paths after packaging are unverified.
 
-**ASR evaluation: done.** `eval/run_eval.py` works, but punctuation is not normalized and the declared `jiwer` dependency is unused.
+**ASR evaluation: partial.** `eval/run_eval.py`, WER punctuation normalization, and dataset validation for `--phone20` work; the declared `jiwer` dependency is unused. The phone20 **real-audio** set is not recorded yet: use `eval/collect.py` per [TESTING.md](TESTING.md) section 4.3. Until all twenty WAVs exist and `--phone20 --validate-only` passes on hardware, M3 WER acceptance and section 4.2 latency on this set are **not started**.
 
 ## 3. Open gaps
 
@@ -63,7 +63,7 @@ None remaining.
 30. Under PyInstaller, `project_root()` walks three levels up from `__file__`. Whether that matches the packaged `config/` location is unverified.
 31. The UI has no entry point to delete a session, a recording, a memory item, or all data. The uninstaller does not tell the user where user data lives.
 32. Startup self-check results are only shown on the first-run setup page.
-33. `eval/run_eval.py` does not normalize punctuation, so punctuation differences count as errors. The `jiwer` extra is unused.
+33. The `jiwer` extra declared for eval is unused; metrics use in-repo normalization instead.
 
 ### Test coverage not yet met
 
@@ -101,7 +101,7 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 
 - Fix P2 items. Add deletion entry points for a session, a recording, memory, and all data. Tell the user where data lives on uninstall.
 - Verify config paths and the worker subprocess in a PyInstaller build. Smoke-test the installer.
-- Prepare a speakerphone ASR evaluation set and reach WER of 15% or less.
+- Record the phone20 dual-accent set (twenty real clips), validate with `--phone20 --validate-only`, and reach WER of 15% or less on `--phone20`.
 - Close the remaining test-coverage gaps listed above.
 
 ### Later, unscheduled
@@ -123,3 +123,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-24.** Removed completed gaps from this document and left only unfinished work.
 - **2026-12-24.** ASR now warms up at process start. Feature pages stay locked until that warmup finishes.
 - **2026-12-24.** Start no longer warms up ASR. Init warmup retries at most twice, then shows an error and exits.
+- **2026-12-25.** Added `eval/collect.py` to initialize the phone20 manifest and record clips with explicit consent. Phone20 WAV capture and benchmark acceptance remain not started until operators complete section 4.3 of TESTING.md.

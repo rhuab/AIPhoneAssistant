@@ -404,3 +404,49 @@ class HotkeyManager:
 **`memory_fts`**, owned by `MemoryRepository`. An FTS5 external-content table indexing `title`, `content`, and `tags_json`.
 
 Only the owner of a table may write it. Other modules must go through the owner's public methods.
+
+## 12. ASR evaluation (`eval/`)
+
+### 12.1 Phone20 manifest (`eval/samples/phone20/manifest.jsonl`)
+
+One JSON object per line. Fields:
+
+- `id` (`str`): unique key, for example `in02` or `au05`.
+- `accent` (`str`): `en-IN` or `en-AU`.
+- `condition` (`str`): `clear` (close mic) or `speakerphone` (physical phone on speaker, 20–30 cm from the laptop mic).
+- `reference` (`str`): ground-truth English transcript for WER; must be reviewed against the recording.
+- `audio` (`str`): must equal `{id}.wav` exactly (single file name, no directories or `..`).
+- `speech_start_ms`, `speech_end_ms` (`int` or `null`): optional bounds within the WAV for replay latency; both null until manually annotated.
+- `keywords` (`list[str]`, optional): when present, terms for keyword recall matched after the same normalization as WER; rows without `keywords` skip keyword scoring.
+
+The set must contain exactly 20 rows: for each accent, one `clear` and nine `speakerphone` clips, each at most 30 seconds. Audio files are mono 16 kHz WAV (16-bit PCM or float32); other formats are invalid.
+
+The canonical empty manifest template is `eval/phone20.template.jsonl`. Initialize a working copy with `py -3.12 -m eval.collect --init` (writes only when `manifest.jsonl` is absent).
+
+### 12.2 Evaluation CLI (`eval/run_eval.py`)
+
+```text
+py -3.12 -m eval.run_eval [--samples-dir PATH] [--phone20] [--validate-only]
+  [--mode offline|replay] [--repeat N] [--output PATH] [--baseline PATH]
+  [--beam-size N] [--use-mock]
+```
+
+- With `--phone20`, the default samples directory is `eval/samples/phone20`.
+- `--validate-only` checks manifest schema, audio files, duplicates, and composition without running ASR.
+- `--mode offline` transcribes each full WAV once. `--mode replay` feeds 20 ms chunks through the segmenter path used in replay latency metrics; requires `speech_start_ms` and `speech_end_ms` on each row for latency fields.
+- `--repeat` runs the full dataset multiple times; reports aggregate latency when greater than 1.
+- `--output` writes a safe JSON report (no raw transcript text). `--baseline` compares against a prior safe report.
+- Metrics cover ASR hypothesis versus `reference` and optional `keywords` only, not UI events.
+
+### 12.3 Collection CLI (`eval/collect.py`)
+
+Optional local helper for recording phone20 samples. It does not warm up ASR and does not write application logs.
+
+```text
+py -3.12 -m eval.collect --init [--samples-dir PATH]
+py -3.12 -m eval.collect --id SAMPLE_ID [--samples-dir PATH]
+```
+
+- `--init` creates `manifest.jsonl` with OS-exclusive create mode (`x`); an existing file is never overwritten. No microphone access. Errors print a message and exit with code 2, without a traceback.
+- `--id` prints the manifest `reference`, `accent`, and `condition` for `SAMPLE_ID`. The manifest `audio` field must be `{id}.wav`. The user must type `yes` to confirm recording permission before any microphone use, then press Enter to start. Capture uses `sounddevice.InputStream` as a context manager (entered stream starts automatically). Press Enter again to stop early, or let the callback raise `CallbackStop` at 30 seconds; if the limit fires, the user must still press Enter while the stream context is open before the save prompt. Captured audio stays in memory until a second `yes` confirms writing `{id}.wav` via exclusive create (`xb`). Existing WAV or manifest files are never overwritten.
+- Default `--samples-dir` is `eval/samples/phone20`.

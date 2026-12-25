@@ -10,6 +10,8 @@
 
 **ASR evaluation** is `eval/run_eval.py`. It measures the WER of local Whisper on speakerphone audio, and is run when the model or ASR parameters change.
 
+**Phone20 dataset collection** is optional and manual: `eval/collect.py` helps record the twenty real dual-accent clips described in section 4.3. Automated tests mock the microphone; they never touch `eval/samples/phone20/` in the repo.
+
 **Manual acceptance** is section 5 of this document. It checks end-to-end behavior and latency on real hardware, before every release.
 
 How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.md). The standard command is `.\scripts\test.ps1`.
@@ -73,6 +75,36 @@ Measure with the phone on speaker, 20–30 cm from the laptop microphone, in a q
 - A reply suggestion appears within 2.5 seconds after an HR question ends.
 - Local ASR WER, measured by `eval/run_eval.py` on speakerphone samples, is at most 15%.
 - During a 60-minute call there is no crash, no UI freeze, and memory does not keep growing.
+
+### 4.3 Phone20 ASR benchmark (real audio only)
+
+Prepare **twenty** labeled WAV files under `eval/samples/phone20/`. Do not substitute synthetic tones or mock transcripts for acceptance of this benchmark.
+
+**Composition**
+
+- `en-IN`: one `clear` clip (`in01`) and nine `speakerphone` clips (`in02`–`in10`).
+- `en-AU`: one `clear` clip (`au01`) and nine `speakerphone` clips (`au02`–`au10`).
+- Each clip is mono 16 kHz PCM WAV, at most 30 seconds. `speakerphone` means a physical phone on speaker, 20–30 cm from the laptop microphone, in a quiet room.
+
+**Manifest**
+
+- Copy the template once: `py -3.12 -m eval.collect --init` (creates `manifest.jsonl` only when missing).
+- For each missing WAV, record with consent: `py -3.12 -m eval.collect --id in02` (replace the id). The tool shows the `reference` script; align your speech with that text. Press Enter to start, Enter to stop (or wait for the 30 s cap). If capture stops at 30 s, press Enter once more when the tool is waiting, then confirm save.
+- Edit `manifest.jsonl` only when needed: verify every `reference` against the recording, keep optional `keywords` aligned with exact normalized matching used in metrics, and set `speech_start_ms` / `speech_end_ms` manually when you need replay latency (both must be set together).
+
+**Validation and scoring**
+
+```text
+py -3.12 -m eval.run_eval --phone20 --validate-only
+py -3.12 -m eval.run_eval --phone20 --mode offline
+py -3.12 -m eval.run_eval --phone20 --mode replay --repeat 3 --output eval/samples/phone20/base.json
+py -3.12 -m eval.run_eval --phone20 --mode replay --repeat 3 --beam-size 3 --baseline eval/samples/phone20/base.json --output eval/samples/phone20/tuned.json
+```
+
+- `--validate-only` must pass before you treat the set as ready.
+- Use `--mode offline` for WER on full utterances. Use `--mode replay` only after speech bounds are annotated; replay feeds 20 ms chunks and reports latency through the ASR result path, not the UI.
+- `base.json` and `tuned.json` are two reports from the **same** phone20 corpus (`--mode replay --repeat 3` in both cases). `--baseline` checks regression between them; that comparison is **not** a separate acceptance gate from section 4.3 real-audio readiness.
+- Safe JSON under `--output` is for regression comparison (`--baseline`); it does not include raw transcript text.
 
 ## 5. Manual acceptance procedure
 
