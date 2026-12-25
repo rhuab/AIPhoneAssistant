@@ -239,3 +239,7 @@ eval/samples/phone20-vctk/**
 
 # Local development data
 data/
+
+# Downloaded local ASR weights. Keep only the layout notes in git.
+models/*
+!models/README.md
