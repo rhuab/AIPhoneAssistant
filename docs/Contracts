@@ -137,7 +137,9 @@ class SpeakerIdentifier:
     def delete_profile(self) -> None
 ```
 
-The stored file is an `.npz` with `version=2`, a 38-d `feature`, and a `threshold`. The threshold is computed at enrollment as the mean cosine similarity of 3-second windows against the whole-recording profile, minus 2 times the standard deviation, clamped to `[0.5, 0.95]`. Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A 5-second recording can produce a valid profile: the 3-second threshold windows may include one full window plus a trailing piece, and the fallback threshold `0.75` is used when fewer than 2 windows are available. A segment with fewer than 0.3 seconds of voiced audio is classified `REMOTE`. A missing or old-format file, including a legacy 8-d `.npy` profile, is treated as not enrolled. Enrollment audio is never stored.
+The stored file is an `.npz` with `version=2`, a 38-d `feature`, and a `threshold`. A missing or old-format file, including a legacy 8-d `.npy` profile, is treated as not enrolled. Enrollment audio is never stored.
+
+Enrollment is rejected if voiced duration is under 2 seconds, peak is below `0.005`, or peak is above `0.98`. A rejected recording does not write a profile. If the user is not enrolled, `identify` returns `REMOTE`. Similarity at or above the stored threshold means `ME`; otherwise `REMOTE`. A segment with fewer than 0.3 seconds of voiced audio is classified `REMOTE`.
 
 ## 5. Transcription (`transcription/`)
 
@@ -327,44 +329,23 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str],
 
 ### 9.1 Config schema (`config/default.yaml`)
 
-**`app`**
-
-- `host_data_dir` (`str` or null): override the data directory when `PHONE_ASSISTANT_DATA_DIR` is unset.
-- `local_only` (`bool`): forbid every cloud call.
-
-**`audio`**
-
-- `sample_rate` (`int`), `channels` (`int`), `device` (`int` or null): capture parameters.
-- `segment_silence_ms` and `clause_silence_ms` (`int`): silence thresholds for a full utterance and a clause.
-
-**`asr`**
-
-- `provider` and `fallback` (`local`, `cloud`, or `mock`): primary and fallback ASR.
-- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters. `local_model` is the subdirectory name under the bundled `models/` folder, default `large-v3-turbo`. Local ASR loads that directory with `local_files_only` and does not download weights. Developer scripts fetch missing weights into that folder before start, test, and package.
-- `confidence_threshold` (`float`): low-confidence threshold.
-
-**`translate` and `suggest`**
-
-- `provider` and `fallback` (`local` or `cloud`): primary and fallback LLM.
-- `timeout_ms`, `local_model`, `cloud_model`: timeout and model names.
-
-**`llm`**
-
-- `ollama_base_url` and `cloud_base_url` (`str`): OpenAI-compatible endpoints.
-- `cloud_api_key_credential` (`str`): credential name in keyring, not the secret itself.
-
-**`recording`**
-
-- `enabled` (`bool`): whether recording is on.
-- `auto_delete_days` (`int`): `0` means never auto-delete.
-
-**`privacy`**
-
-- `show_recording_notice` (`bool`): whether to show the recording notice.
-
-**`hotkeys`**
-
-- `regenerate`, `shorter`, `repeat_request` (`str`): chords in `keyboard` library syntax.
+| Section | Key | Type | Meaning |
+| --- | --- | --- | --- |
+| `app` | `host_data_dir` | `str` or null | Override the data directory when `PHONE_ASSISTANT_DATA_DIR` is unset. |
+| `app` | `local_only` | `bool` | Forbid every cloud call. |
+| `audio` | `sample_rate`, `channels`, `device` | `int`, `int`, `int` or null | Capture parameters. |
+| `audio` | `segment_silence_ms`, `clause_silence_ms` | `int` | Silence thresholds for a full utterance and a clause. |
+| `asr` | `provider`, `fallback` | `local`, `cloud`, or `mock` | Primary and fallback ASR. |
+| `asr` | `local_model`, `language`, `compute_type`, `beam_size` | — | faster-whisper parameters. `local_model` is the subdirectory name under bundled `models/`, default `large-v3-turbo`. Local ASR loads that directory and does not download weights. |
+| `asr` | `confidence_threshold` | `float` | Low-confidence threshold. |
+| `translate`, `suggest` | `provider`, `fallback` | `local` or `cloud` | Primary and fallback LLM. |
+| `translate`, `suggest` | `timeout_ms`, `local_model`, `cloud_model` | — | Timeout and model names. |
+| `llm` | `ollama_base_url`, `cloud_base_url` | `str` | OpenAI-compatible endpoints. |
+| `llm` | `cloud_api_key_credential` | `str` | Credential name in keyring, not the secret itself. |
+| `recording` | `enabled` | `bool` | Whether recording is on. |
+| `recording` | `auto_delete_days` | `int` | `0` means never auto-delete. |
+| `privacy` | `show_recording_notice` | `bool` | Whether to show the recording notice. |
+| `hotkeys` | `regenerate`, `shorter`, `repeat_request` | `str` | Chords in `keyboard` library syntax. |
 
 A new config key must, in the same change, get a default in `default.yaml`, land inside a section that `save_user_config` writes, and be listed in this section.
 
@@ -412,7 +393,7 @@ class HotkeyManager:
 
 `handle_*` methods may be called only on the Qt main thread. They update the view and must not call business services. They must still run when another page is visible.
 
-`MainWindow.show_page("warmup")` is shown on process start until ASR warmup succeeds. While warmup is incomplete, `show_page` keeps the warmup page visible and Start stays disabled. `set_asr_ready(False, message)` shows `message` and exits. `MainWindow.show_page("setup")` is used until first-run setup completes, and again whenever the voiceprint is missing or old-format. After setup, navigation offers `call`, `memory`, `review`, and `settings`. Compact mode may hide navigation, but it must leave the call page usable.
+Start stays disabled until warmup succeeds. `show_page("setup")` is required until first-run setup completes, and again when the voiceprint is missing or old-format. Compact mode may hide navigation and must leave the call page usable.
 
 ## 11. Persistence schema (`data.db`)
 
@@ -472,6 +453,18 @@ py -3.12 -m eval.collect --init [--samples-dir PATH]
 py -3.12 -m eval.collect --id SAMPLE_ID [--samples-dir PATH]
 ```
 
-- `--init` creates `manifest.jsonl` with OS-exclusive create mode (`x`); an existing file is never overwritten. No microphone access. Errors print a message and exit with code 2, without a traceback.
-- `--id` prints the manifest `reference`, `accent`, and `condition` for `SAMPLE_ID`. The manifest `audio` field must be `{id}.wav`. The user must type `yes` to confirm recording permission before any microphone use, then press Enter to start. Capture uses `sounddevice.InputStream` as a context manager (entered stream starts automatically). Press Enter again to stop early, or let the callback raise `CallbackStop` at 30 seconds; if the limit fires, the user must still press Enter while the stream context is open before the save prompt. Captured audio stays in memory until a second `yes` confirms writing `{id}.wav` via exclusive create (`xb`). Existing WAV or manifest files are never overwritten.
-- Default `--samples-dir` is `eval/samples/phone20`.
+Default `--samples-dir` is `eval/samples/phone20`.
+
+`--init`:
+
+1. Create `manifest.jsonl` with OS-exclusive create mode (`x`). An existing file is never overwritten.
+2. Do not access the microphone.
+3. On error, print a message and exit with code 2, without a traceback.
+
+`--id SAMPLE_ID`:
+
+1. Print the manifest `reference`, `accent`, and `condition` for `SAMPLE_ID`. The manifest `audio` field must be `{id}.wav`.
+2. The user must type `yes` to confirm recording permission before any microphone use.
+3. Press Enter to start. Capture uses `sounddevice.InputStream` as a context manager (entered stream starts automatically).
+4. Press Enter again to stop early, or let the callback raise `CallbackStop` at 30 seconds. If the limit fires, the user must still press Enter while the stream context is open before the save prompt.
+5. Keep captured audio in memory until a second `yes` confirms writing `{id}.wav` via exclusive create (`xb`). Existing WAV or manifest files are never overwritten.
