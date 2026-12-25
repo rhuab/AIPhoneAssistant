@@ -75,7 +75,7 @@ Rules:
 
 ## 7. Dependencies and release
 
-- A new dependency needs a clear justification (see the global rules). Prefer packages that are actively maintained and license-compatible.
+- A new dependency needs a clear justification: state why the standard library and existing dependencies are not enough. Prefer packages that are actively maintained and license-compatible.
 - Before a release, check dependencies for known vulnerabilities, for example with `pip-audit`.
 - The installer must not bundle any API key or test data. `eval/samples/` is excluded by `.gitignore`; real call recordings must not be committed.
 - Tests must not call real external APIs.

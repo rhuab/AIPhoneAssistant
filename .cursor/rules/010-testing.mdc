@@ -6,30 +6,10 @@ globs:
 alwaysApply: false
 ---
 
-# Application Testing Rules
-
-When changing behavior, add or update tests in `tests/`.
-Focus on observable behavior and cover the correct layer.
-
-## Required coverage by layer
-
-- `call/`: session lifecycle, event dispatch, and store persistence.
-- `capture/`: segmenter boundaries, recorder output, and sound check thresholds.
-- `speaker/`: enrollment, labeling, and manual override.
-- `transcription/`: partial vs final transcripts, provider fallback, confidence marking.
-- `translation/`, `suggestion/`, `clarification/`: prompt assembly and streaming assembly.
-- `memory/`: repository CRUD, retrieval ranking, approval gates, glossary updates.
-- `review/`: key-fact extraction and diff against live transcript.
-- `llm/providers/`: parsing, parameter forwarding, timeout and failure handling.
-- `settings/`: config merge, credential references, self-check reporting.
-- `ui/`: view updates from events (pytest-qt, `QT_QPA_PLATFORM=offscreen`).
-- `shared/`: pure helpers and validation only.
-
 ## Test rules
-- Follow docs/TESTING.md.
-- Add regression tests for bug fixes.
+- Before writing or modifying tests, read docs/TESTING.md.
+- Follow the testing strategy defined in that document.
+- Add regression tests for every bug fix.
+- Never weaken existing assertions to pass tests.
 - Run relevant tests after implementation.
-- Never weaken existing tests to make changes pass.
-- Report any tests that could not be executed.
-- Use plain `assert` and `pytest` style tests.
-- Add comments to each test case in English to explain its purpose and how it verifies correctness.
+- Report actual test results and unverified cases.

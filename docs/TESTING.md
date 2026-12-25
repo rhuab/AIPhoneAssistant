@@ -17,6 +17,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 ## 2. Automated test rules
 
 - When behavior changes, add or update tests in `tests/`, and test observable behavior at the right layer.
+- Every bug fix must include a regression test that fails without the fix.
 - Never call a real external API. LLM, cloud ASR, and Ollama must use `MockLLMProvider`, `MockAsrProvider`, or a monkeypatched `httpx`.
 - Do not depend on a microphone, a GPU, or the network. Synthesize audio with `numpy`, or use a fixed file under `tests/fixtures/`.
 - Tests must be deterministic: no wall-clock time, randomness, or execution-order dependence. Timeout logic should inject a fake provider.
