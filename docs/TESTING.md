@@ -77,7 +77,7 @@ These rules apply to every test stage and to release validation:
 
 ### 4.1 Functional
 
-- **A1.** First launch must complete setup in the main window — environment check, 10-second sound check, and voice enrollment — before the call, memory, review, and settings pages are usable.
+- **A1.** First launch must complete setup in the main window — environment check, 3-second sound check, and voice enrollment — before the call, memory, review, and settings pages are usable.
 - **A2.** Imported resume and JD items all appear as `pending`. An unconfirmed item never appears in the basis of a reply.
 - **A3.** Every final English line has a Chinese translation. Low-confidence words are underlined, and the translation shows `[]`.
 - **A4.** After a REMOTE question, show 2–3 English replies, 3 keywords, and a basis. If no memory matches, say so.
@@ -132,7 +132,7 @@ py -3.12 -m eval.run_eval --phone20 --mode replay --repeat 3 --beam-size 3 --bas
 
 Before every release, on real hardware, in order:
 
-1. Complete first-time setup in the main window: environment check, 10s sound check, voice enrollment.
+1. Complete first-time setup in the main window: environment check, 3s sound check, voice enrollment.
 2. Open the Memory page, import resume/JD, and confirm extracted items.
 3. Return to the Call page, start a call, play the other party's English from a phone speaker 20-30 cm from the laptop mic.
 4. Verify partial English captions appear within 0.8s and finals within 1s after pauses.

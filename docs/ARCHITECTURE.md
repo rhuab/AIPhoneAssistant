@@ -122,7 +122,7 @@ sequenceDiagram
     Note over Mic: Writes the recording, throttles mic level, enqueues. Does not run ASR or LLM.
     Mic->>Sess: _on_audio_chunk(chunk, level)
     Sess->>Pipe: queued chunk
-    Note over Pipe: Coalesce chunks, segment, transcribe. Partial about every 500 ms while speech continues. Skip stale partials when the queue is behind.
+    Note over Pipe: Coalesce chunks, segment, transcribe. Partial captions update while speech continues. Skip stale partials when the queue is behind.
     Pipe->>ASR: transcribe(samples, is_final)
     ASR->>W: WorkerRequest
     W-->>ASR: WorkerResponse

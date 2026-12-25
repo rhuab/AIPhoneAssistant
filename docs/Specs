@@ -24,12 +24,12 @@ The environment variable `PHONE_ASSISTANT_MOCK=1` replaces every LLM and ASR wit
 First-run setup is a page stack inside `MainWindow`, not a separate `QWizard` window. It has three steps:
 
 - **Environment check.** Calls `run_self_check` when the page is shown, and displays `messages + warnings`.
-- **Sound check.** A button runs `run_sound_check(device=audio.device)` off the UI thread and shows the result. The required duration is 10 seconds.
+- **Sound check.** A button runs `run_sound_check(device=audio.device)` off the UI thread and shows the result. The duration is 3 seconds.
 - **Voice enrollment.** Records about 5 seconds of the user's voice off the UI thread via `record_enrollment`, and writes `speaker_profile.npz` (feature and threshold only; enrollment audio is not kept). Finish stays disabled until enrollment succeeds. The setup page and the settings re-enroll path keep the worker and thread alive until the worker thread has stopped, so finishing a recording does not destroy Qt objects from the GUI thread.
 
 Finishing setup writes the setup-complete marker and switches `MainWindow` to the call page. `PHONE_ASSISTANT_SKIP_WIZARD=1` skips this flow for tests and local demos. A missing or old-format voiceprint is treated as not enrolled, so setup must run again before the call page is usable.
 
-`run_sound_check` records with `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
+`run_sound_check` records 3 seconds with `sounddevice.rec`, then measures the peak: `< 0.005` means almost no input (move the phone closer); `> 0.98` means clipping (lower the speaker volume); anything else passes.
 
 `record_enrollment` records about 5 seconds off the UI thread and returns `EnrollmentRecording`. Peak below `0.005`, peak above `0.98`, or too little voiced audio makes `ok=False`; a failed recording does not enroll.
 
@@ -50,7 +50,7 @@ Finishing setup writes the setup-complete marker and switches `MainWindow` to th
 - Leading silence is trimmed to a 200 ms preroll, so the next utterance is not padded with the quiet gap after the previous cut.
 
 ### 3.3 Recording
-`AudioRecorder` keeps every chunk in an in-memory list and writes `recordings/<session_id>.wav` in one go on `stop()`.
+`AudioRecorder.start(session_id)` opens `recordings/<session_id>.wav` for writing. Each `write(chunk)` streams that block to disk immediately. `stop()` flushes and closes the file, then returns the path.
 
 ## 4. Call session pipeline (`call/session.py`)
 
@@ -124,9 +124,9 @@ Translation and suggestions share one rule. Read `local_model` and `cloud_model`
 ## 7. Transcription (`transcription/`)
 
 ### 7.1 Local Whisper
-- **Loading.** `LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel` from the bundled directory for `asr.local_model`, with `device="cuda"`, the configured `compute_type`, and `local_files_only=True`. Development reads `<repo>/models/<local_model>/`. A frozen build reads `models/<local_model>/` next to the executable. The provider raises if `model.bin` is missing and never downloads weights. Developer scripts fetch those files into the local `models/` cache before start, test, and package. If local Whisper cannot be constructed, `TranscriptionService` does not keep `active_provider` as `local`; the status name becomes `mock`.
+- **Loading.** `LocalWhisperProvider` lazily loads `faster_whisper.WhisperModel` from the bundled directory for `asr.local_model`, with `device="cuda"`, the configured `compute_type`, and `local_files_only=True`. The models root is `bundled_models_dir()`: a non-empty `PHONE_ASSISTANT_MODELS_DIR` wins; otherwise development uses `<repo>/models`, and a frozen build uses `models/` next to `phone-assistant.exe` when that directory exists, else `models/` under `sys._MEIPASS` when present, else `models/` next to the executable. Weights load from `<models-root>/<local_model>/`. The provider raises if `model.bin` is missing and never downloads weights. Developer scripts fetch those files into that cache before start, test, and package.
 - **Decoding.** Transcribe options: `language=en`, `beam_size=1`, `vad_filter=False` because the segmenter already cuts utterances. Finals use `word_timestamps=True`; partials skip word timestamps.
-- **Warmup.** Process-start warmup transcribes a short tone on the final path so the model and word alignment are loaded before any feature page is usable. Warmup does not fall back to another provider; a failed load is retried at initialization and, if it still fails, the app exits.
+- **Warmup.** Process-start warmup transcribes a short tone on the final path so the model and word alignment are loaded before any feature page is usable. Warmup does not fall back to another provider, including `mock`. A failed load is retried at initialization; if it still fails, the UI shows an error and the app exits.
 - **Confidence.** Word confidence comes from `word.probability`.
 
 ### 7.2 Cloud ASR

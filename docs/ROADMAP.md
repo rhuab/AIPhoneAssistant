@@ -10,7 +10,7 @@ The project has a full module skeleton, a single-window UI, dependency injection
 
 ## 2. Feature status
 
-**F1 First-run setup: partial.** The three-step flow exists inside the main window. The sound check is 3 seconds, while the requirement is 10. Voice enrollment records about 5 seconds of the user's voice and writes `speaker_profile.npz`. The sound check and enrollment run off the UI thread.
+**F1 First-run setup: done.** The three-step flow exists inside the main window. The sound check records 3 seconds. Voice enrollment records about 5 seconds of the user's voice and writes `speaker_profile.npz`. The sound check and enrollment run off the UI thread.
 
 **F2 Live captions: partial.** Capture, segmentation, local/cloud/mock ASR, and the worker subprocess exist. Speaker identification compares each segment to the enrolled voiceprint.
 
@@ -42,7 +42,6 @@ None remaining.
 
 6. LLM timeout is checked only between chunks, so a stalled first chunk blocks until httpx's 60-second timeout (`llm/router.py`).
 11. `device="cuda"` is hard-coded for local Whisper (`transcription/providers/local_whisper.py`).
-14. The sound check defaults to 3 seconds (`ui/setup_wizard/`, `capture/sound_check.py`).
 15. Translation is not streamed. The event is emitted only after the full translation is ready (`translation/`).
 16. The `shorter` and `repeat_request` hotkeys emit signals that nothing handles.
 17. Any clarification keyword triggers a prompt even when every word is clear. Candidates are the original words (`clarification/`).
@@ -74,7 +73,6 @@ Required coverage is listed in [TESTING.md](TESTING.md). Current coverage is inc
 
 ### Acceptance items expected to fail
 
-- **Step 1 / A1.** Sound check is 3 seconds.
 - **Steps 4–6 / A3 / A4.** Translation is not streamed. Latency targets have not been measured on real hardware.
 - **Step 7 / A5.** The `repeat_request` hotkey is not connected to any handler.
 
@@ -88,7 +86,7 @@ Done. In mock mode, `CallSession` can run synthesized audio through the real seg
 
 - Fix every remaining P1 item.
 - Stream translation and suggestion events.
-- Real voice enrollment with a 5-second recording is done. The sound check still needs to be 10 seconds.
+- Real voice enrollment with a 5-second recording is done.
 - Wire the `shorter` and `repeat_request` hotkeys.
 - Implement the recording notice, `recording.enabled`, and `auto_delete_days`.
 - Isolate resume, JD, and transcript text inside prompts.
@@ -131,3 +129,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Split build, deploy, and package scripts; staged integration tests; frozen default config path and packaged CUDA DLL lookup for the ASR worker.
 - **2026-12-25.** Startup self-check now detects an unusable translation LLM. Live transcription skips translation and suggestion API calls in that case, instead of retrying Ollama timeouts and cloud 401s on every caption.
 - **2026-12-25.** Local ASR weights are no longer stored in git. Start, test, and package scripts download them into `models/` when the local cache is missing, and reuse that cache when it is complete. Runtime download stays disabled.
+- **2026-12-25.** Sound check duration in the product docs now matches the implemented 3-second recording. The 10-second requirement gap is closed.

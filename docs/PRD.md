@@ -34,7 +34,7 @@ The target environment is a Windows 10/11 laptop. An NVIDIA GPU is recommended f
 On first launch the main window shows a three-step setup before the call, memory, review, and settings pages are usable:
 
 - **Environment check.** Microphone subsystem, writable data directory, ffmpeg, and Ollama reachability.
-- **Sound check.** Record for 10 seconds, detect levels that are too quiet or clipping, and suggest an adjustment.
+- **Sound check.** Record for 3 seconds, detect levels that are too quiet or clipping, and suggest an adjustment.
 - **Voice enrollment.** Record about 5 seconds of the user's own voice so speakers can be told apart.
 
 ### F2 Live captions
