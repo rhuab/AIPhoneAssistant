@@ -58,35 +58,32 @@ flowchart TD
     SET --> SH
 ```
 
-## 2. Module responsibilities and boundaries
+## 2. Public APIs and boundaries
 
-**`bootstrap.py`** is the composition root. It loads config, constructs every service and page, injects them into `MainWindow`, starts ASR warmup on a background thread, and returns the application bundle. Its public entry is `build_app()`. Warmup happens only at process start, retries at most twice after a failure, and exits after a final failure. Feature pages stay locked until warmup succeeds.
+The flowchart above names the modules. Signatures are in [Contracts](Contracts).
 
-**`call/`** owns the call session lifecycle, pipeline orchestration, event types, and session persistence. Public API: `CallSession`, `CallStore`, and the event dataclasses.
+| Module | Public API |
+| --- | --- |
+| `bootstrap.py` | `build_app()` |
+| `call/` | `CallSession`, `CallStore`, event dataclasses |
+| `capture/` | `MicrophoneCapture`, `AudioSegmenter`, `AudioRecorder`, `run_sound_check`, `record_enrollment` |
+| `speaker/` | `SpeakerIdentifier` |
+| `transcription/` | `TranscriptionService`, `TranscriptionWorkerSupervisor`, `apply_confidence_markup`, `markup_text` |
+| `translation/` | `TranslationService` |
+| `suggestion/` | `SuggestionService` |
+| `clarification/` | `ClarificationService` |
+| `memory/` | `MemoryRepository`, `MemoryRetriever`, `MemoryImporter`, `MemoryApprovalService`, `GlossaryService`, models |
+| `review/` | `ReviewService`, `ReviewResult` |
+| `llm/` | `LLMProvider`, `LLMMessage`, `LLMRouter` |
+| `settings/` | `load_config`, `save_user_config`, `get_secret` / `set_secret` / `delete_secret`, `run_self_check` |
+| `shared/` | `connect`, `setup_logging`, path helpers |
+| `ui/` | `MainWindow`, `EventBridge`, page widgets, `HotkeyManager` |
 
-**`capture/`** captures the microphone, cuts audio on silence, writes recordings to disk, runs the sound check, and records voice enrollment. Public API: `MicrophoneCapture`, `AudioSegmenter`, `AudioRecorder`, `run_sound_check`, `record_enrollment`.
+Boundaries that the flowchart and section 3 do not already state:
 
-**`speaker/`** enrolls the user's voice and decides whether a segment is the user (`ME`) or the other party (`REMOTE`). Public API: `SpeakerIdentifier`.
-
-**`transcription/`** selects the ASR provider, handles fallback, runs the worker subprocess, and marks low-confidence words. Public API: `TranscriptionService`, `TranscriptionWorkerSupervisor`, `apply_confidence_markup`, `markup_text`.
-
-**`translation/`** builds the English-to-Chinese prompt and calls the LLM. Public API: `TranslationService`. Startup self-check decides whether a translation LLM is usable; if it is not, live transcription skips the translation API.
-
-**`suggestion/`** retrieves memory and generates and parses reply suggestions. Public API: `SuggestionService`.
-
-**`clarification/`** detects low-confidence words and key facts, and produces a request-to-repeat phrase. Public API: `ClarificationService`.
-
-**`memory/`** stores, retrieves, imports, and approves the five memory layers, and manages the glossary. Public API: `MemoryRepository`, `MemoryRetriever`, `MemoryImporter`, `MemoryApprovalService`, `GlossaryService`, and the models.
-
-**`review/`** runs post-call review, extracts key facts, and proposes memory items. Public API: `ReviewService`, `ReviewResult`.
-
-**`llm/`** provides the shared LLM interface, primary and fallback routing with a timeout, and the concrete providers. Public API: `LLMProvider`, `LLMMessage`, `LLMRouter`.
-
-**`settings/`** merges and saves config, reads and writes credentials, and runs the startup self-check. Public API: `load_config`, `save_user_config`, `get_secret` / `set_secret` / `delete_secret`, `run_self_check`.
-
-**`shared/`** holds business-agnostic utilities: paths, the SQLite connection, and logging. Public API: `connect`, `setup_logging`, and the path helpers.
-
-**`ui/`** owns the single `MainWindow`, the setup / call / memory / review / settings pages inside it, hotkeys, and the bridge that delivers worker-thread events to Qt. Pages are ordinary widgets embedded in `MainWindow`. They are not separate top-level windows. File pickers and the exit confirmation are the only extra dialogs.
+- `bootstrap.py` is the composition root. ASR warmup runs only at process start, retries at most twice after a failure, and exits after a final failure. Feature pages stay locked until warmup succeeds.
+- If the startup self-check finds no usable translation LLM, live transcription skips the translation API.
+- Setup, call, memory, review, and settings are child widgets of `MainWindow`. They are not separate top-level windows. File pickers and the exit confirmation are the only extra dialogs.
 
 ## 3. Dependency rules
 
@@ -112,39 +109,38 @@ review → call.store, memory      llm, memory ← suggestion
 
 ```mermaid
 sequenceDiagram
-    participant Mic as sounddevice callback thread
+    participant Mic as Audio thread<br/>sounddevice callback
     participant Sess as CallSession
-    participant Seg as AudioSegmenter
+    participant Pipe as Pipeline thread
     participant ASR as TranscriptionService
-    participant W as ASR worker process
-    participant LLM as LLMRouter
+    participant W as ASR worker<br/>spawn, two mp.Queues
+    participant LLM as LLM thread
+    participant BR as EventBridge
     participant UI as Qt main thread
+    participant HK as keyboard hook thread
 
+    Note over Mic: Writes the recording, throttles mic level, enqueues. Does not run ASR or LLM.
     Mic->>Sess: _on_audio_chunk(chunk, level)
-    Sess->>Sess: recorder.write / enqueue chunk / status event
-    Sess->>Seg: pipeline thread feeds chunk
-    Seg-->>Sess: (segment, is_clause)
-    Sess->>ASR: transcribe(samples, is_final)
-    ASR->>W: WorkerRequest (mp.Queue)
+    Sess->>Pipe: queued chunk
+    Note over Pipe: Coalesce chunks, segment, transcribe. Partial about every 500 ms while speech continues. Skip stale partials when the queue is behind.
+    Pipe->>ASR: transcribe(samples, is_final)
+    ASR->>W: WorkerRequest
     W-->>ASR: WorkerResponse
-    Sess-->>UI: CallEvent("transcript") queued via EventBridge
-    Sess->>LLM: LLM thread translates final line
-    Sess-->>UI: CallEvent("translation")
-    Sess->>LLM: suggest (REMOTE question)
-    Sess-->>UI: CallEvent("suggestion")
+    Note over W: GPU or model crash stays in the child process.
+    Pipe->>BR: CallEvent("transcript")
+    BR-->>UI: event_emitted queued onto the main thread
+    Pipe->>LLM: final line / REMOTE question
+    Note over LLM: Translate and suggest so a slow model cannot stall recording.
+    LLM->>BR: CallEvent("translation" / "suggestion")
+    BR-->>UI: event_emitted
+    Note over UI: Call-page updates continue while another page is visible.
+    Note over Sess,W: stop() closes the mic and recording immediately and shuts pipeline/LLM down in the background. The ASR worker stays loaded between calls.
+    HK-->>UI: regenerate / shorter / repeat_request
 ```
-
-- **Audio thread.** The `sounddevice.InputStream` callback writes the chunk to disk, throttles mic-level status, and enqueues the chunk. It does not run ASR or LLM.
-- **Pipeline thread.** Coalesces queued chunks, segments speech, runs ASR, and emits English partial/final transcripts. While speech continues it emits a partial about every 500 ms. When the queue is behind, stale partials are skipped.
-- **LLM thread.** Translates final lines and generates suggestions so a slow model cannot stall recording.
-- **Stop.** `stop()` closes the microphone and recording immediately and hands pipeline/LLM shutdown to a background thread, so the Qt main thread stays responsive. The ASR worker stays loaded between calls.
-- **Qt main thread.** `EventBridge.event_emitted` is a cross-thread signal. Qt queues the delivery, so UI updates always happen on the main thread. Call-page updates continue while another page is visible.
-- **ASR subprocess.** A `multiprocessing` context using `spawn` talks over two queues, so a GPU or model crash stays out of the main process.
-- **Global hotkeys.** The `keyboard` library invokes callbacks on its own hook thread.
 
 ## 5. Data and storage
 
-Installed builds store user data under `%LOCALAPPDATA%\AIPhoneAssistant`. Development scripts set `PHONE_ASSISTANT_DATA_DIR` to the project `data` directory. `app.host_data_dir` can also override the location when the environment variable is unset.
+User data directory: `%LOCALAPPDATA%\AIPhoneAssistant`. `PHONE_ASSISTANT_DATA_DIR` and, when that variable is unset, `app.host_data_dir` override the location.
 
 ```
 AIPhoneAssistant/
@@ -155,7 +151,7 @@ AIPhoneAssistant/
 └── logs/phone_assistant.log
 ```
 
-Local ASR weights live in the repository `models/` directory in development, and next to `phone-assistant.exe` after packaging. They are not stored in git or in the user data directory. Development scripts download them into `models/` when the local cache is missing.
+Local ASR weights: `<repo>/models/` in development; `models/` next to `phone-assistant.exe` when packaged. They are not stored in the user data directory.
 
 `CallStore` and `MemoryRepository` share `data.db`, but each owns its own tables and neither reads the other's tables directly. `review/` goes through their public methods.
 
@@ -163,7 +159,7 @@ Local ASR weights live in the repository `models/` directory in development, and
 
 - **PySide6** draws the UI (`ui/`).
 - **sounddevice, soundfile, and numpy** handle capture, WAV I/O, and features (`capture/`, `speaker/`).
-- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`). Weights come from the bundled `models/<local_model>/` directory. The application does not download them at runtime.
+- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`). Weights load from `models/<local_model>/`.
 - **httpx** talks to Ollama, OpenAI-compatible APIs, and cloud ASR (`llm/providers/`, `transcription/providers/cloud.py`).
 - **keyring** stores secrets in Windows Credential Manager (`settings/credentials.py`).
 - **keyboard** registers global hotkeys (`ui/hotkeys.py`).
