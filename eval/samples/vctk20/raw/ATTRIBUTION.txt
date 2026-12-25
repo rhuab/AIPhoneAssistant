@@ -1,0 +1,22 @@
+VCTK 0.92 subset for eval/samples/vctk20
+=====================================
+
+Source: CSTR VCTK Corpus version 0.92, University of Edinburgh.
+DOI: https://doi.org/10.7488/ds/2645
+License: Creative Commons Attribution 4.0 International (CC BY 4.0).
+Official ZIP (HTTP Range): https://datashare.ed.ac.uk/server/api/core/bitstreams/535f4286-e54c-4038-838c-a02285e32cb2/content
+
+Changes:
+- Selected 20 microphone-1 (mic1) utterances (en-IN / en-AU accents).
+- Resampled 48 kHz FLAC to 16 kHz mono PCM16 WAV via FFmpeg.
+- Trimmed silence version from wav48_silence_trimmed as distributed.
+
+Files:
+- manifest.jsonl: evaluation manifest
+- in01..in10.wav, au01..au10.wav: derived audio
+- raw/flac, raw/txt, raw/speaker-info.txt, raw/license_text.txt: source copies
+- build_vctk20.py: reproducible builder (Range ZIP, no full archive download)
+- mapping.json: per-sample ids, checksums, and metadata
+
+Attribution (CC BY 4.0): Yamagishi, Junichi; Veaux, Christophe; MacDonald, Kirsten.
+(2019). CSTR VCTK Corpus (version 0.92). Edinburgh DataShare.

@@ -225,7 +225,11 @@ __marimo__/
 # App build artifacts
 dist/
 build/
-eval/samples/
+# Evaluation samples may contain real recordings; keep them local by default.
+# The public VCTK subset is CC BY 4.0 and is tracked.
+eval/samples/*
+!eval/samples/vctk20/
+eval/samples/vctk20/offline*.json
 !packaging/*.spec
 
 # Local development data

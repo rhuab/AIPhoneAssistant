@@ -77,7 +77,7 @@ Rules:
 
 - A new dependency needs a clear justification: state why the standard library and existing dependencies are not enough. Prefer packages that are actively maintained and license-compatible.
 - Before a release, check dependencies for known vulnerabilities, for example with `pip-audit`.
-- The installer must not bundle any API key or test data. `eval/samples/` is excluded by `.gitignore`; real call recordings must not be committed.
+- The installer must not bundle any API key or test data. Real call recordings and locally collected phone20 audio must not be committed. The public VCTK subset in `eval/samples/vctk20/` is tracked; other files under `eval/samples/` stay gitignored.
 - Tests must not call real external APIs.
 
 ## 8. Security checklist (PR self-review)

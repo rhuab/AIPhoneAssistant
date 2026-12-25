@@ -157,7 +157,7 @@ py -3.12 -m ruff format --check src tests
 
 ## 9. ASR evaluation
 
-1. Put labeled WAV files, 16 kHz mono, in `eval/samples/`. The directory is gitignored; do not commit real recordings.
+1. Put labeled WAV files, 16 kHz mono, in `eval/samples/`. Real recordings stay gitignored. The public VCTK subset in `eval/samples/vctk20/` is tracked.
 2. Write `eval/samples/manifest.jsonl`, one object per line: `{"audio": "hr_sample.wav", "reference": "what is your expected salary range"}`.
 3. Run:
 

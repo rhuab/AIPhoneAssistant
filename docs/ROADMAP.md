@@ -124,3 +124,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-24.** ASR now warms up at process start. Feature pages stay locked until that warmup finishes.
 - **2026-12-24.** Start no longer warms up ASR. Init warmup retries at most twice, then shows an error and exits.
 - **2026-12-25.** Added `eval/collect.py` to initialize the phone20 manifest and record clips with explicit consent. Phone20 WAV capture and benchmark acceptance remain not started until operators complete section 4.3 of TESTING.md.
+- **2026-12-25.** Tracked the public VCTK subset in `eval/samples/vctk20/`. Real call recordings and locally collected phone20 audio remain gitignored.

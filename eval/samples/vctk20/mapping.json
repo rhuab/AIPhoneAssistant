@@ -1,0 +1,407 @@
+{
+  "zip_url": "https://datashare.ed.ac.uk/server/api/core/bitstreams/535f4286-e54c-4038-838c-a02285e32cb2/content",
+  "download_bytes": 18729081,
+  "sample_count": 20,
+  "mapping": [
+    {
+      "id": "in01",
+      "source_id": "p248_020",
+      "speaker_id": "p248",
+      "accent": "en-IN",
+      "reference": "Many complicated ideas about the rainbow have been formed.",
+      "audio": "in01.wav",
+      "source_duration_s": 4.602,
+      "speaker_meta": {
+        "age": "23",
+        "gender": "F",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "1a0a715e4a9b19cd11af46b43d513afffc1f61e1ce0da3ce86bc1be49886ed03",
+        "txt": "80088a675fa504499654a2050c7b4a4fd7ea3c2296068758221075ec2b5c552a",
+        "wav": "72eaf3f0d5713279a6f6cd85ae7ea6352eae79069cdb2120265de5f38edbfbac"
+      }
+    },
+    {
+      "id": "in02",
+      "source_id": "p251_030",
+      "speaker_id": "p251",
+      "accent": "en-IN",
+      "reference": "So if we can take anything from tonight, it will be fantastic.",
+      "audio": "in02.wav",
+      "source_duration_s": 3.72,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "328eb2c3911130ab4f3632bc823fe27b1ed7d2e16f3182ce953054312dad013a",
+        "txt": "5e194cf6a64a3e87e0d9bfa45ad6a0eaa27e8538dd229632b6f62f1ab1b3617a",
+        "wav": "c6ac60af0b8e3948ab60fe32d5ead0d71b82dc2d54f173f1f7f8a60843dffabe"
+      }
+    },
+    {
+      "id": "in03",
+      "source_id": "p376_025",
+      "speaker_id": "p376",
+      "accent": "en-IN",
+      "reference": "She was eight months pregnant at the time.",
+      "audio": "in03.wav",
+      "source_duration_s": 3.257,
+      "speaker_meta": {
+        "age": "22",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "a00162afa0051551393e4fe30ca2055e208caa2466155f00acae04a675c86331",
+        "txt": "1afed3d88eedd436f86a8c4f74fbdb72004ebb2b3fa46b16135d54d20ec7759d",
+        "wav": "398169b1d09e4aca9a0fc476a2f7ef08456a79ce5b0d956d3b3d219ca99dac46"
+      }
+    },
+    {
+      "id": "in04",
+      "source_id": "p248_025",
+      "speaker_id": "p248",
+      "accent": "en-IN",
+      "reference": "She is given a new deputy minister for transport and planning.",
+      "audio": "in04.wav",
+      "source_duration_s": 4.817,
+      "speaker_meta": {
+        "age": "23",
+        "gender": "F",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "05a0f48c1d7315abc13f9271c822280d825a020f2f127ca261b1d50b06bd0e98",
+        "txt": "0218ccee5ffdd923ba9ebe3f6dbe3371e1b85da3a9079470f501c1dd1a4d5ef2",
+        "wav": "1e38011cbb1fff78fc31c4adedeb065b2d7ed03c2697f708a0acbdd443514d70"
+      }
+    },
+    {
+      "id": "in05",
+      "source_id": "p251_035",
+      "speaker_id": "p251",
+      "accent": "en-IN",
+      "reference": "They did not replace it with a conviction for culpable homicide.",
+      "audio": "in05.wav",
+      "source_duration_s": 5.086,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "95d2a7fdd03fc2281da36ab69f75170d5eec78cbb51f0c66b5e9ae5cb60929e2",
+        "txt": "83cc817cd444a0b48631a82367b50b6d8b45aeec65ccbe714629f845b26d1c1d",
+        "wav": "91f0bc33e5e560592808a116aa5e13808f3b79ce63a977f99df141defd602c60"
+      }
+    },
+    {
+      "id": "in06",
+      "source_id": "p376_035",
+      "speaker_id": "p376",
+      "accent": "en-IN",
+      "reference": "We talk about effective military action.",
+      "audio": "in06.wav",
+      "source_duration_s": 3.468,
+      "speaker_meta": {
+        "age": "22",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "2691a82597027a7483aa4dadde2b7ccb975e9864d2a8e26ff2241c6d903eebc5",
+        "txt": "4adbd4c77b92905b23d31759d8eb19bfc36232cc3fcc3d578e18ff260172f509",
+        "wav": "365c224b8904ed10f436bc449df3ed0ee8365a43d718f301823c18f360248552"
+      }
+    },
+    {
+      "id": "in07",
+      "source_id": "p248_035",
+      "speaker_id": "p248",
+      "accent": "en-IN",
+      "reference": "I expected these kind of questions.",
+      "audio": "in07.wav",
+      "source_duration_s": 3.823,
+      "speaker_meta": {
+        "age": "23",
+        "gender": "F",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "a6fdf739fb2d1fadf12d1115affa82a209ce0eed329c25da11a646fba67e1e4a",
+        "txt": "6f45f4b86ff9caa199df1af5975b4e9030604b483a27395baad87d85d35f43f8",
+        "wav": "48d49928693fc130e745a7feb556464689df8f6f9cf85e00c29c3ecdaf5efee1"
+      }
+    },
+    {
+      "id": "in08",
+      "source_id": "p251_065",
+      "speaker_id": "p251",
+      "accent": "en-IN",
+      "reference": "And if he hadn't become a musician?",
+      "audio": "in08.wav",
+      "source_duration_s": 3.076,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "6f6cfc57abab538de857986cc01efc398328449bbafd4ca40b09ad4ff2ce352b",
+        "txt": "17f86f124388cdff4dcaedd7c87f825ea1bd9a6e99f027e89dcc7dbaf7761e7c",
+        "wav": "5ece467cfcae264849351a2b237c40debe85f2b6ba00a30d554990d97c85b19d"
+      }
+    },
+    {
+      "id": "in09",
+      "source_id": "p376_045",
+      "speaker_id": "p376",
+      "accent": "en-IN",
+      "reference": "If you can make it there, you can make it anywhere.",
+      "audio": "in09.wav",
+      "source_duration_s": 3.673,
+      "speaker_meta": {
+        "age": "22",
+        "gender": "M",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "f17d1970b207058f683856b616717379f316e841306fcae3ae8cd974353c7d06",
+        "txt": "e4a844f92d89294986a9df7cf7399f9e0545e306183e455e429e9bf9ed319bae",
+        "wav": "8d5b21542270ce9b3cb2cfcfb4a4c67775d802298575af19128da352219f2813"
+      }
+    },
+    {
+      "id": "in10",
+      "source_id": "p248_040",
+      "speaker_id": "p248",
+      "accent": "en-IN",
+      "reference": "People come into the Borders for the beauty of the background.",
+      "audio": "in10.wav",
+      "source_duration_s": 4.048,
+      "speaker_meta": {
+        "age": "23",
+        "gender": "F",
+        "accent": "Indian",
+        "region": ""
+      },
+      "sha256": {
+        "flac": "2710e8014722c80d51e36637b6253465ec3d5f3b2e88ac6721ddb7e9f5fbd237",
+        "txt": "ebb80fec2b599338d131f6a1aa9df4b95aecbb6009350bd767762848249f788e",
+        "wav": "0f52448b8a15366735d3c8ca6983ed002184b1c54b130a7965f546df16f1a058"
+      }
+    },
+    {
+      "id": "au01",
+      "source_id": "p326_025",
+      "speaker_id": "p326",
+      "accent": "en-AU",
+      "reference": "Jimmy returned to Aberdeen, but she remained with George.",
+      "audio": "au01.wav",
+      "source_duration_s": 4.241,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English Sydney"
+      },
+      "sha256": {
+        "flac": "c2848d0055c5f9a9de49488887ee42a8ab3b3326a07635cc2117a6f04280e2d7",
+        "txt": "c112cb2f96d70eb6bf91ba537856acb5f34cc37b984ad21223bb5c827ea75c4e",
+        "wav": "ee7625de41d548ea06856a4edd0666e094f6c43e4df69f5e6e720864017c1e92"
+      }
+    },
+    {
+      "id": "au02",
+      "source_id": "p374_025",
+      "speaker_id": "p374",
+      "accent": "en-AU",
+      "reference": "She had to learn a new discipline.",
+      "audio": "au02.wav",
+      "source_duration_s": 3.116,
+      "speaker_meta": {
+        "age": "28",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English"
+      },
+      "sha256": {
+        "flac": "c1a7247c20f2685504a95139305a12d0b10e8ecbc93bbcd4b23f23870159cd7b",
+        "txt": "b0914bdf67403f57585dae70fc802a8cb3be55f3646658125c9781fa2bc06e82",
+        "wav": "5e6277300414dbd203a90cc2718cf5143eeaca531e2fbfad0a61e06ceca204da"
+      }
+    },
+    {
+      "id": "au03",
+      "source_id": "p326_030",
+      "speaker_id": "p326",
+      "accent": "en-AU",
+      "reference": "I saw the other car coming, but could do nothing.",
+      "audio": "au03.wav",
+      "source_duration_s": 3.418,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English Sydney"
+      },
+      "sha256": {
+        "flac": "3e3d06b5a074c24571b17dc65d4b54a5cbbe60cc1ea2c9b2e5a3220986f3773d",
+        "txt": "c6e95dbb959e345022e4aa3cdda6fb95f54d820aadcc9f3ef273097c85753edc",
+        "wav": "aa6b4779a23a2b5bff90cdee0d6dfd53cce470f4b5a4570672596f1e2b517293"
+      }
+    },
+    {
+      "id": "au04",
+      "source_id": "p374_045",
+      "speaker_id": "p374",
+      "accent": "en-AU",
+      "reference": "As a player you have to move on.",
+      "audio": "au04.wav",
+      "source_duration_s": 3.333,
+      "speaker_meta": {
+        "age": "28",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English"
+      },
+      "sha256": {
+        "flac": "e13936a832828b2a678b1dd54bfceb94d4ce534000ff5499ce4b827301578ca7",
+        "txt": "b8eda4a94fc83951e5da07c78165ea4516a4c9794d0297274a6c962cdf6a7f3a",
+        "wav": "66b0955fb3072890f4170235d818a3fb25afe26a26f507122dc6c1d1ab90f964"
+      }
+    },
+    {
+      "id": "au05",
+      "source_id": "p326_040",
+      "speaker_id": "p326",
+      "accent": "en-AU",
+      "reference": "The police believe the man was not injured.",
+      "audio": "au05.wav",
+      "source_duration_s": 3.739,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English Sydney"
+      },
+      "sha256": {
+        "flac": "384d36423f48bab8d17a635f2013386f0a4a668aff7702eaa5f915f3751e5a32",
+        "txt": "0de129c6f379a5ed1f936356b723ea6847698c325968117505b6b879b8f3a067",
+        "wav": "74986e8c3896f6720adba4cc6d7603aa3f1dbffb55575a62506936f2e75e2be7"
+      }
+    },
+    {
+      "id": "au06",
+      "source_id": "p374_080",
+      "speaker_id": "p374",
+      "accent": "en-AU",
+      "reference": "I'm trying to be relaxed about the future.",
+      "audio": "au06.wav",
+      "source_duration_s": 3.546,
+      "speaker_meta": {
+        "age": "28",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English"
+      },
+      "sha256": {
+        "flac": "05727fdd8fee177230c407eba7db4793b68360c72b410d93afc70549c1c6a629",
+        "txt": "94ec027feef08d42bfcd173fef701fb03ce8884e7ec4d59607c9ca7921c9e620",
+        "wav": "484f8a29f1a7f0456b6f4a984d955b4200b9e026372fbbc8a1f7e8eb94de5a9a"
+      }
+    },
+    {
+      "id": "au07",
+      "source_id": "p326_050",
+      "speaker_id": "p326",
+      "accent": "en-AU",
+      "reference": "They are all bright and different.",
+      "audio": "au07.wav",
+      "source_duration_s": 3.982,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English Sydney"
+      },
+      "sha256": {
+        "flac": "986ed6810fa4eab1894b532d333326533051c5b9b05edab548da6e0950cdc5f1",
+        "txt": "f27f1846849a74939228fc0bd5e0ac716502d58b50ddb96fc1979068943b5787",
+        "wav": "d1d9e46f4e1a26139beb6a796fc8fb9359e0bb677b66f5ef98bf398fa36b273e"
+      }
+    },
+    {
+      "id": "au08",
+      "source_id": "p374_085",
+      "speaker_id": "p374",
+      "accent": "en-AU",
+      "reference": "His track record is not promising.",
+      "audio": "au08.wav",
+      "source_duration_s": 3.034,
+      "speaker_meta": {
+        "age": "28",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English"
+      },
+      "sha256": {
+        "flac": "42b64b676706fd833d117dc457aa46101619bc5b20dd74ddf874ee5f939399d3",
+        "txt": "8f2ae65f1cc80abebbcbf3cfdf796f8774c5fee852852cfaefecaa0c3ebac4ff",
+        "wav": "dcdc567a6a4e74284a934ff9a179495925655e4da7d3065168ce1ee76e4b9a81"
+      }
+    },
+    {
+      "id": "au09",
+      "source_id": "p326_060",
+      "speaker_id": "p326",
+      "accent": "en-AU",
+      "reference": "Yesterday's performance was exactly that.",
+      "audio": "au09.wav",
+      "source_duration_s": 3.376,
+      "speaker_meta": {
+        "age": "26",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English Sydney"
+      },
+      "sha256": {
+        "flac": "5f5a494f73a30d8eb14f750a7555cdd5840e644a157032cf0efb73b19bfea280",
+        "txt": "311fc47bd531de4c706a602eee261b315b903125955b2b59abd6153f460a574e",
+        "wav": "b7ca0ac9364e912583755037fd52e4505cd47c016cf428281901722c83b8e3b7"
+      }
+    },
+    {
+      "id": "au10",
+      "source_id": "p374_090",
+      "speaker_id": "p374",
+      "accent": "en-AU",
+      "reference": "We have no idea what caused the derailment.",
+      "audio": "au10.wav",
+      "source_duration_s": 3.843,
+      "speaker_meta": {
+        "age": "28",
+        "gender": "M",
+        "accent": "Australian",
+        "region": "English"
+      },
+      "sha256": {
+        "flac": "53c4160fbe96d28c63c465bcb512065eddf138d9b0eef36c10d897a24ecd68c4",
+        "txt": "811b1a2c2c327c9df41ea04894ec865fd58717f307d078a8a0851ffb04b9e737",
+        "wav": "95e17734b0db867d3f7c87228f2e8feecfe0e943a004fa361b39a22dba45c8ab"
+      }
+    }
+  ]
+}
