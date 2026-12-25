@@ -87,7 +87,7 @@ def test_local_whisper_prompt_bias_uses_supported_hotword_option():
             _ = (samples, language, beam_size, word_timestamps, vad_filter, initial_prompt)
             return [], None
 
-    provider = LocalWhisperProvider("tiny", "en", "float16", 1, "models")
+    provider = LocalWhisperProvider("tiny", "en", "float16", 1, "models/tiny")
     provider.set_hotwords(["Kubernetes", " PyTorch "])
     provider._model = _HotwordModel()
     assert provider._prompt_bias_kwargs() == {"hotwords": "Kubernetes PyTorch"}
@@ -111,7 +111,7 @@ def test_local_whisper_live_kwargs_skip_vad_and_partial_word_timestamps():
             _ = (samples, language, beam_size, word_timestamps, vad_filter, without_timestamps, condition_on_previous_text)
             return [], None
 
-    provider = LocalWhisperProvider("tiny", "en", "float16", 1, "models")
+    provider = LocalWhisperProvider("tiny", "en", "float16", 1, "models/tiny")
     provider._model = _Model()
     partial = provider._transcribe_kwargs(False)
     final = provider._transcribe_kwargs(True)

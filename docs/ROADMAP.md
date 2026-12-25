@@ -28,7 +28,7 @@ The project has a full module skeleton, a single-window UI, dependency injection
 
 **F9 Single-window shell: done.** `MainWindow` hosts setup, call, memory, review, and settings pages. Compact mode, always-on-top, and close-to-exit belong to that window.
 
-**Packaging and install: partial.** The PyInstaller spec and Inno Setup script exist. Config paths after packaging are unverified.
+**Packaging and install: partial.** The PyInstaller spec and Inno Setup script exist. The bundled ASR model is copied next to the executable. Config paths after packaging are unverified.
 
 **ASR evaluation: partial.** `eval/run_eval.py`, WER punctuation normalization, and dataset validation for `--phone20` work; the declared `jiwer` dependency is unused. The phone20 **real-audio** set is not recorded yet: use `eval/collect.py` per [TESTING.md](TESTING.md) section 4.3. Until all twenty WAVs exist and `--phone20 --validate-only` passes on hardware, M3 WER acceptance and section 4.2 latency on this set are **not started**.
 
@@ -127,3 +127,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Tracked the phone20-vctk helper sources and gitignored `prepare.py build` outputs. Real speakerphone captures remain local.
 - **2026-12-25.** Speaker identification now uses an enrolled MFCC voiceprint. The remote speaker role was renamed from HR to REMOTE. Manual speaker override was removed.
 - **2026-12-25.** Voice enrollment now records 5 seconds and requires about 2 seconds of voiced audio. The setup and settings enrollment workers keep Qt thread objects alive until the worker thread stops, fixing a crash after recording finished.
+- **2026-12-25.** Local ASR now loads the bundled `models/large-v3-turbo` weights from the repository or the install directory. Runtime download is disabled, and packaging copies that folder into the installer payload.

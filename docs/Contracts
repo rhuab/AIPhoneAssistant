@@ -331,7 +331,7 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
 **`asr`**
 
 - `provider` and `fallback` (`local`, `cloud`, or `mock`): primary and fallback ASR.
-- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters.
+- `local_model`, `language`, `compute_type`, `beam_size`: faster-whisper parameters. `local_model` is the subdirectory name under the bundled `models/` folder, default `large-v3-turbo`. Local ASR loads that directory with `local_files_only` and does not download weights.
 - `confidence_threshold` (`float`): low-confidence threshold.
 
 **`translate` and `suggest`**

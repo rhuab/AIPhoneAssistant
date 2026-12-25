@@ -4,18 +4,21 @@ import inspect
 
 import numpy as np
 
+from phone_assistant.shared.paths import require_asr_model_path
 from phone_assistant.transcription.providers.base import AsrResult, AsrWord
 
 
 class LocalWhisperProvider:
     name = "local"
 
-    def __init__(self, model_name: str, language: str, compute_type: str, beam_size: int, models_dir: str) -> None:
+    def __init__(
+        self, model_name: str, language: str, compute_type: str, beam_size: int, model_path: str
+    ) -> None:
         self._model_name = model_name
         self._language = language
         self._compute_type = compute_type
         self._beam_size = beam_size
-        self._models_dir = models_dir
+        self._model_path = model_path
         self._model = None
         self._hotwords: list[str] = []
 
@@ -25,15 +28,16 @@ class LocalWhisperProvider:
     def _ensure_model(self) -> None:
         if self._model is not None:
             return
+        model_dir = require_asr_model_path(self._model_path or self._model_name)
         try:
             from faster_whisper import WhisperModel
         except ImportError as exc:
             raise RuntimeError("Install optional dependency: pip install .[asr]") from exc
         self._model = WhisperModel(
-            self._model_name,
+            str(model_dir),
             device="cuda",
             compute_type=self._compute_type,
-            download_root=self._models_dir,
+            local_files_only=True,
         )
 
     def transcribe(self, samples: np.ndarray, is_final: bool) -> AsrResult:

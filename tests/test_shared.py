@@ -1,14 +1,19 @@
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from phone_assistant.shared.database import connect
 from phone_assistant.shared.paths import (
+    asr_model_path,
+    bundled_models_dir,
     database_path,
     default_config_path,
     logs_dir,
     models_dir,
     project_root,
     recordings_dir,
+    require_asr_model_path,
     user_config_path,
     user_data_dir,
 )
@@ -16,6 +21,7 @@ from phone_assistant.shared.paths import (
 
 def test_path_construction_uses_data_dir(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("PHONE_ASSISTANT_DATA_DIR", str(tmp_path / "dev-data"))
+    monkeypatch.delenv("PHONE_ASSISTANT_MODELS_DIR", raising=False)
     data_dir = user_data_dir()
     assert data_dir == tmp_path / "dev-data"
     assert user_config_path(data_dir) == data_dir / "config.yaml"
@@ -25,6 +31,30 @@ def test_path_construction_uses_data_dir(tmp_path: Path, monkeypatch):
     assert logs_dir(data_dir) == data_dir / "logs"
     assert recordings_dir(data_dir).is_dir()
     assert default_config_path() == project_root() / "config" / "default.yaml"
+    assert bundled_models_dir() == project_root() / "models"
+    assert asr_model_path("large-v3-turbo") == project_root() / "models" / "large-v3-turbo"
+
+
+def test_bundled_models_dir_honors_override(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("PHONE_ASSISTANT_MODELS_DIR", str(tmp_path / "custom-models"))
+    assert bundled_models_dir() == tmp_path / "custom-models"
+    assert asr_model_path("large-v3-turbo") == tmp_path / "custom-models" / "large-v3-turbo"
+
+
+def test_frozen_models_dir_uses_folder_beside_executable(tmp_path: Path, monkeypatch):
+    exe = tmp_path / "phone-assistant.exe"
+    models = tmp_path / "models"
+    models.mkdir()
+    monkeypatch.delenv("PHONE_ASSISTANT_MODELS_DIR", raising=False)
+    monkeypatch.setattr("phone_assistant.shared.paths.sys.frozen", True, raising=False)
+    monkeypatch.setattr("phone_assistant.shared.paths.sys.executable", str(exe))
+    assert bundled_models_dir() == models
+
+
+def test_require_asr_model_path_raises_when_weights_are_missing(tmp_path: Path, monkeypatch):
+    monkeypatch.setenv("PHONE_ASSISTANT_MODELS_DIR", str(tmp_path / "models"))
+    with pytest.raises(FileNotFoundError, match="does not download"):
+        require_asr_model_path("large-v3-turbo")
 
 
 def test_database_connection_settings(tmp_path: Path):

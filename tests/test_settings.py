@@ -58,6 +58,18 @@ def test_self_check_reports_mocked_devices_ffmpeg_and_network(tmp_path: Path, mo
     reachable.assert_called_once()
 
 
+def test_self_check_warns_when_bundled_asr_model_is_missing(tmp_path: Path, monkeypatch):
+    monkeypatch.setattr("phone_assistant.settings.self_check.sd.query_devices", lambda: [])
+    monkeypatch.setattr("phone_assistant.settings.self_check.shutil.which", lambda _name: "ffmpeg")
+    monkeypatch.setenv("PHONE_ASSISTANT_MODELS_DIR", str(tmp_path / "missing-models"))
+    result = run_self_check(
+        {"app": {"local_only": True}, "asr": {"local_model": "large-v3-turbo"}},
+        tmp_path,
+    )
+    assert result.ok
+    assert any("Bundled ASR model missing" in warning for warning in result.warnings)
+
+
 def test_self_check_microphone_failure_is_blocking(tmp_path: Path, monkeypatch):
     monkeypatch.setattr(
         "phone_assistant.settings.self_check.sd.query_devices",

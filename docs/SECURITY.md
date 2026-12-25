@@ -8,9 +8,9 @@ The application handles highly sensitive data: call recordings, transcripts of b
 
 **Global keyboard hook** (`keyboard` library). Used for global hotkeys. Register only the chords listed in config. Do not record, store, or upload any keystrokes. Call `HotkeyManager.clear()` on exit to release the hook.
 
-**Network.** Used for Ollama on localhost, and for cloud LLM and ASR. Reach only the configured `ollama_base_url` and `cloud_base_url`. When `local_only=true`, no non-loopback request is allowed.
+**Network.** Used for Ollama on localhost, and for cloud LLM and ASR. Reach only the configured `ollama_base_url` and `cloud_base_url`. When `local_only=true`, no non-loopback request is allowed. Local ASR loads bundled weights from disk and must not download a model at runtime.
 
-**Filesystem.** Used for the user data directory. Write only under the resolved data directory — `%LOCALAPPDATA%\AIPhoneAssistant`, `app.host_data_dir`, or `PHONE_ASSISTANT_DATA_DIR` — plus files the user explicitly picks in a dialog.
+**Filesystem.** Used for the user data directory. Write only under the resolved data directory — `%LOCALAPPDATA%\AIPhoneAssistant`, `app.host_data_dir`, or `PHONE_ASSISTANT_DATA_DIR` — plus files the user explicitly picks in a dialog. The application may read bundled ASR weights from the repository `models/` directory in development, or from `models/` next to the installed executable.
 
 **Administrator rights.** Neither the application nor the installer may require administrator rights to run. The install directory is `{autopf}` and is chosen by the user.
 

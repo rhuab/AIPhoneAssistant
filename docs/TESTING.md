@@ -35,7 +35,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`speaker/`.** Return REMOTE when not enrolled. After enrollment, the same voice is ME and a different synthetic voice is REMOTE. A legacy `np.ones(8)` `.npy` profile is treated as not enrolled. Enrollment fails on too little voiced audio or clipping. A 5-second voiced recording can enroll. `delete_profile` removes the file.
 
-**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, and confidence markup.
+**`transcription/`.** Cover partial and final flags, provider fallback, no cloud fallback when `local_only` is set, worker error handling, overlapping worker responses, warmup with audible final audio, warmup raising on local failure, live decode options without VAD, confidence markup, loading a bundled local model directory with `local_files_only`, and refusing to download when those weights are missing.
 
 **`translation/`, `suggestion/`, and `clarification/`.** The prompt includes uncertain markers and memories. JSON parsing failure uses defaults. `memory_ids` come only from confirmed memory. The salary repeat phrase is produced.
 
@@ -45,7 +45,7 @@ How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.m
 
 **`llm/providers/`.** Cover SSE parsing, `[DONE]`, the Authorization header, HTTP errors raising, router timeout and fallback, and `local_only` forbidding fallback.
 
-**`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, and the self-check result.
+**`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, the self-check result, and a warning when the bundled ASR model is missing.
 
 **`ui/`.** Each `handle_*` updates the call page. A partial is replaced by the final. Compact mode and the status bar update. Start stays disabled until ASR is ready. `MainWindow` is the only application window. Process start keeps feature pages locked on the warmup page until `set_asr_ready(True)`. A final warmup failure shows an error and exits. Navigation switches pages. Call-page events still apply while another page is visible. Closing the main window is the application exit path. Voice enrollment records 5 seconds, and finishing enrollment on the setup or settings page must not crash the GUI.
 

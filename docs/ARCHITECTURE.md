@@ -152,9 +152,10 @@ AIPhoneAssistant/
 ├── data.db               # SQLite: call sessions, captions, suggestions, memory, FTS5 index
 ├── speaker_profile.npz   # the user's voice feature and threshold
 ├── recordings/<session_id>.wav
-├── models/               # faster-whisper model cache
 └── logs/phone_assistant.log
 ```
+
+Local ASR weights live in the repository `models/` directory in development, and next to `phone-assistant.exe` after packaging. They are not stored in the user data directory.
 
 `CallStore` and `MemoryRepository` share `data.db`, but each owns its own tables and neither reads the other's tables directly. `review/` goes through their public methods.
 
@@ -162,7 +163,7 @@ AIPhoneAssistant/
 
 - **PySide6** draws the UI (`ui/`).
 - **sounddevice, soundfile, and numpy** handle capture, WAV I/O, and features (`capture/`, `speaker/`).
-- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`).
+- **faster-whisper**, an optional `[asr]` extra, runs local ASR on CUDA (`transcription/providers/local_whisper.py`). Weights come from the bundled `models/<local_model>/` directory and are not downloaded at runtime.
 - **httpx** talks to Ollama, OpenAI-compatible APIs, and cloud ASR (`llm/providers/`, `transcription/providers/cloud.py`).
 - **keyring** stores secrets in Windows Credential Manager (`settings/credentials.py`).
 - **keyboard** registers global hotkeys (`ui/hotkeys.py`).

@@ -8,6 +8,8 @@ from pathlib import Path
 import httpx
 import sounddevice as sd
 
+from phone_assistant.shared.paths import asr_model_path
+
 
 @dataclass
 class SelfCheckResult:
@@ -37,6 +39,16 @@ def run_self_check(config: dict, data_dir: Path) -> SelfCheckResult:
     except OSError as exc:
         result.ok = False
         result.messages.append(f"Cannot write to data directory: {exc}")
+
+    asr_cfg = config.get("asr") or {}
+    model_name = str(asr_cfg.get("local_model") or "large-v3-turbo")
+    model_path = asr_model_path(model_name)
+    if (model_path / "model.bin").is_file():
+        result.messages.append(f"Bundled ASR model found: {model_path}")
+    else:
+        result.warnings.append(
+            f"Bundled ASR model missing at {model_path}; local Whisper cannot start without it."
+        )
 
     if not config.get("app", {}).get("local_only"):
         ollama_url = config.get("llm", {}).get("ollama_base_url", "")

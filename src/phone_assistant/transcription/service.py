@@ -6,6 +6,7 @@ import uuid
 
 import numpy as np
 
+from phone_assistant.shared.paths import asr_model_path
 from phone_assistant.transcription.providers.base import AsrResult, AsrWord
 from phone_assistant.transcription.providers.cloud import CloudAsrProvider
 from phone_assistant.transcription.providers.local_whisper import LocalWhisperProvider
@@ -36,14 +37,13 @@ class TranscriptionService:
         if local_provider is not None:
             self._providers["local"] = local_provider
         else:
-            data_dir = app_cfg.get("resolved_data_dir", "")
             try:
                 self._providers["local"] = LocalWhisperProvider(
                     model_name=asr_cfg["local_model"],
                     language=asr_cfg["language"],
                     compute_type=asr_cfg["compute_type"],
                     beam_size=asr_cfg["beam_size"],
-                    models_dir=f"{data_dir}/models" if data_dir else "models",
+                    model_path=str(asr_model_path(asr_cfg["local_model"])),
                 )
             except Exception:
                 self._local_init_failed = True

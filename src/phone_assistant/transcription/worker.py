@@ -42,6 +42,7 @@ def _prepare_cuda_dlls() -> None:
 
 def _worker_loop(request_queue: mp.Queue, response_queue: mp.Queue, config: dict) -> None:
     _prepare_cuda_dlls()
+    from phone_assistant.shared.paths import asr_model_path
     from phone_assistant.transcription.providers.local_whisper import LocalWhisperProvider
 
     provider = LocalWhisperProvider(
@@ -49,7 +50,7 @@ def _worker_loop(request_queue: mp.Queue, response_queue: mp.Queue, config: dict
         language=config["asr"]["language"],
         compute_type=config["asr"]["compute_type"],
         beam_size=config["asr"]["beam_size"],
-        models_dir=config["app"]["resolved_data_dir"] + "/models",
+        model_path=str(asr_model_path(config["asr"]["local_model"])),
     )
     while True:
         request = request_queue.get()

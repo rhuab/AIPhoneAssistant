@@ -37,7 +37,7 @@ py -3.12 -m pip install -e ".[eval]"
 ollama pull qwen2.5:7b-instruct-q4_K_M
 ```
 
-The Whisper model `large-v3-turbo` downloads automatically on the first transcription into the models folder of the active data directory.
+The Whisper model `large-v3-turbo` is stored in `models/large-v3-turbo/` in this repository. Local runs and packaged builds load that directory directly. The application does not download ASR weights at runtime. After clone, run `git lfs pull` if `models/large-v3-turbo/model.bin` is missing.
 
 ## 3. Start commands
 
@@ -65,6 +65,7 @@ py -3.12 -m phone_assistant
 
 - **`PHONE_ASSISTANT_MOCK`**: `1` or `0`. A value of `1` replaces LLM and ASR with mocks, forces local-only, and does not start the ASR worker.
 - **`PHONE_ASSISTANT_DATA_DIR`**: absolute path of the user data directory. When set, it wins over `app.host_data_dir` and `%LOCALAPPDATA%`. Development scripts set it to the project `data` directory when it is unset.
+- **`PHONE_ASSISTANT_MODELS_DIR`**: optional override for the bundled ASR models directory. When unset, development uses `<repo>/models` and a packaged build uses `models` next to the executable.
 - **`QT_QPA_PLATFORM`**: `offscreen` runs Qt without showing the main window, for tests and CI.
 - **`PHONE_ASSISTANT_SKIP_WIZARD`**: `1` skips first-run setup and opens the call page. Used by tests and local demos.
 - **`LOCALAPPDATA`**: the system default. It determines the default data directory when neither `PHONE_ASSISTANT_DATA_DIR` nor `app.host_data_dir` is set.
@@ -79,7 +80,7 @@ py -3.12 -m phone_assistant
 
 These are the overrides meant for local development. They apply only to the current process or the current machine's user config. They do not change the packaged defaults.
 
-- **`PHONE_ASSISTANT_DATA_DIR`**. Moves config, database, recordings, models, and logs to another directory. `scripts/dev.ps1` and `scripts/start.ps1` set this to `<project>\data` when the variable is unset. To use a different folder for one session:
+- **`PHONE_ASSISTANT_DATA_DIR`**. Moves config, database, recordings, and logs to another directory. `scripts/dev.ps1` and `scripts/start.ps1` set this to `<project>\data` when the variable is unset. To use a different folder for one session:
 
 ```powershell
 $env:PHONE_ASSISTANT_DATA_DIR = "D:\tmp\phone-assistant-data"
@@ -177,14 +178,15 @@ iscc packaging/installer.iss                # produces dist/AIPhoneAssistant-Set
 ```
 
 - PyInstaller spec: `packaging/phone_assistant.spec`. The build is onedir, has no console window, and bundles `config/default.yaml` as `config/`.
+- `scripts/build.ps1` copies `models/` next to `phone-assistant.exe`. The installer includes that folder. The build fails if `models/large-v3-turbo/model.bin` is missing.
 - A new release must update the version in three places: `pyproject.toml`, `src/phone_assistant/__init__.py`, and `packaging/installer.iss`.
-- The build does not include the faster-whisper model or Ollama. The user has to provide those. See section 2.
+- The build does not include Ollama. The user still has to provide the local LLM. See section 2.
 
 ## 11. Troubleshooting
 
 **`No module named pytest`.** Dev dependencies are not installed. Run `py -3.12 -m pip install -e ".[dev]"`.
 
-**Captions always show the same line, "What is your expected salary range?"** Mock ASR is active. Either `PHONE_ASSISTANT_MOCK=1` is set, or local Whisper failed to initialize. Check that `[asr]` is installed and CUDA is available.
+**Captions always show the same line, "What is your expected salary range?"** Mock ASR is active. Either `PHONE_ASSISTANT_MOCK=1` is set, or local Whisper failed to initialize. Check that `[asr]` is installed, CUDA is available, and `models/large-v3-turbo/model.bin` exists.
 
 **Self-check says Ollama is unreachable.** Run `ollama serve` and confirm `llm.ollama_base_url`.
 
