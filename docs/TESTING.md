@@ -4,7 +4,7 @@
 
 **Unit tests** live in `tests/test_*.py`. They check the behavior of a single module, with every external dependency mocked. They run on every commit and must all pass.
 
-**Integration tests** live in `tests/integration/`. They exercise several modules together, for example `CallSession` from a segment through to events, using mock providers and a temporary SQLite file. They run on every commit.
+**Integration tests** live in `tests/integration/` and `tests/staged/`. Module integration in `tests/integration/` exercises several modules together (for example `CallSession` from a segment through to events) with mock providers and a temporary SQLite file. **Staged integration** in `tests/staged/` runs after `deploy.ps1` and checks that `dist/phone-assistant/phone-assistant.exe` has the expected files and starts without crashing under mock mode. Run staged tests with `.\scripts\test.ps1 -Type Integration`.
 
 **UI tests** live in `tests/ui/`. They check that the view updates correctly when events arrive, using pytest-qt with `QT_QPA_PLATFORM=offscreen`. They run on every commit.
 
@@ -15,6 +15,26 @@
 **Manual acceptance** is section 5 of this document. It checks end-to-end behavior and latency on real hardware, before every release.
 
 How to run the automated suite is in section 7 of [DEVELOPMENT.md](DEVELOPMENT.md). The standard command is `.\scripts\test.ps1`.
+
+### 1.1 Build, deploy, and package rules
+
+These rules apply to every test stage and to release validation:
+
+- Always prepare the application for the stage you are testing: source install for unit tests, `deploy.ps1` for staged integration tests, `package.ps1` before installer smoke tests.
+- Use incremental deploy during local work; use `deploy.ps1 -Clean` or `-ForceBuild` when dependencies, the PyInstaller spec, or Qt/PySide6 versions change.
+- Run integration tests against the staged application in `dist/phone-assistant/`, not against `py -m phone_assistant` on the developer PATH.
+- Do not rely on IDE-specific environment variables or a global Qt install to make the executable run.
+- Declare runtime dependencies explicitly in the PyInstaller spec and staged layout checks (Qt platform plugins, MSVC runtime, bundled config, `models/`, CUDA DLLs when `[asr]` is installed at deploy time).
+- Keep **build** (PyInstaller), **deploy** (collect staged runtime files), and **package** (Inno Setup installer) as separate steps.
+- Validate release builds in a clean environment before shipping.
+- Do not modify the global system PATH to paper over missing DLLs; fix the deploy spec or staged copy steps instead.
+
+| Stage | Build (compile/bundle exe) | Deploy (runtime layout) | Package (installer) |
+| --- | --- | --- | --- |
+| Local dev / unit tests | Editable install only | Not required | No |
+| Staged integration tests | When fingerprint changes | Yes | No |
+| CI (future) | Yes | Yes | As needed |
+| Release | Yes | Yes | Yes |
 
 ## 2. Automated test rules
 

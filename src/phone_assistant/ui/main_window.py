@@ -71,7 +71,6 @@ class MainWindow(QMainWindow):
         self._build_ui()
         self._wire_events()
         self._call_page.set_recording(False)
-        self.set_always_on_top(True)
         self._apply_features_ready()
         if not self._features_ready:
             self.show_page("warmup")
@@ -104,7 +103,10 @@ class MainWindow(QMainWindow):
         self._call_page.compact_toggle.toggled.connect(self.set_compact)
         self._call_page.always_on_top_toggle.toggled.connect(self._on_always_on_top_toggled)
         self._setup_page.setup_finished.connect(self._finish_setup)
-        self._bridge.event_emitted.connect(self._on_event)
+        self._bridge.event_emitted.connect(
+            self._on_event,
+            Qt.ConnectionType.QueuedConnection,
+        )
 
     def _wire_hotkeys(self) -> None:
         self._hotkeys.bind("regenerate", self._session.request_regenerate)
@@ -207,7 +209,7 @@ class MainWindow(QMainWindow):
             self._call_page.always_on_top_toggle.blockSignals(True)
             self._call_page.always_on_top_toggle.setChecked(enabled)
             self._call_page.always_on_top_toggle.blockSignals(False)
-        if was_visible:
+        if was_visible or self.isVisible():
             self.show()
 
     def _on_always_on_top_toggled(self, enabled: bool) -> None:

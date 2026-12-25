@@ -26,15 +26,41 @@ class WorkerResponse:
     error: str | None = None
 
 
+def _nvidia_package_bin_dirs() -> list[Path]:
+    names = ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc")
+    bases: list[Path] = []
+    if getattr(sys, "frozen", False):
+        exe_dir = Path(sys.executable).resolve().parent
+        meipass = getattr(sys, "_MEIPASS", None)
+        if meipass:
+            bases.append(Path(meipass))
+        internal = exe_dir / "_internal"
+        if internal.is_dir():
+            bases.append(internal)
+        bases.append(exe_dir)
+    else:
+        bases.append(
+            Path(sys.executable).resolve().parent / "Lib" / "site-packages"
+        )
+    dirs: list[Path] = []
+    seen: set[Path] = set()
+    for base in bases:
+        nvidia_root = base / "nvidia"
+        if not nvidia_root.is_dir():
+            continue
+        for name in names:
+            dll_dir = nvidia_root / name / "bin"
+            if dll_dir.is_dir() and dll_dir not in seen:
+                seen.add(dll_dir)
+                dirs.append(dll_dir)
+    return dirs
+
+
 def _prepare_cuda_dlls() -> None:
     if os.name != "nt":
         return
-    nvidia_root = Path(sys.executable).resolve().parent / "Lib" / "site-packages" / "nvidia"
-    for name in ("cublas", "cudnn", "cuda_runtime", "cuda_nvrtc"):
-        dll_dir = nvidia_root / name / "bin"
-        if not dll_dir.exists():
-            continue
-        add_dll_directory = getattr(os, "add_dll_directory", None)
+    add_dll_directory = getattr(os, "add_dll_directory", None)
+    for dll_dir in _nvidia_package_bin_dirs():
         if callable(add_dll_directory):
             add_dll_directory(str(dll_dir))
         os.environ["PATH"] = str(dll_dir) + os.pathsep + os.environ.get("PATH", "")

@@ -7,7 +7,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication, QSplashScreen
 
 from phone_assistant.call.session import CallSession
 from phone_assistant.call.store import CallStore
@@ -26,7 +27,7 @@ from phone_assistant.settings.config import load_config
 from phone_assistant.settings.credentials import get_secret
 from phone_assistant.settings.self_check import run_self_check
 from phone_assistant.shared import database_path, logs_dir, recordings_dir, setup_logging
-from phone_assistant.shared.qt_setup import configure_qt_app
+from phone_assistant.shared.qt_setup import configure_qt_app, prepare_qt_platform
 from phone_assistant.speaker.identifier import SpeakerIdentifier
 from phone_assistant.suggestion.service import SuggestionService
 from phone_assistant.transcription.providers.cloud import CloudAsrProvider
@@ -131,6 +132,7 @@ def _build_llm_router(config: dict, provider_name: str, timeout_ms: int) -> LLMR
 
 
 def build_app() -> AppBundle:
+    prepare_qt_platform()
     config = load_config()
     data_dir = Path(config["app"]["resolved_data_dir"])
     setup_logging(logs_dir(data_dir))
@@ -189,6 +191,13 @@ def build_app() -> AppBundle:
 
     qt_app = QApplication([])
     configure_qt_app(qt_app)
+    splash = QSplashScreen()
+    splash.showMessage(
+        "Starting AIPhoneAssistant…",
+        Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter,
+    )
+    splash.show()
+    qt_app.processEvents()
 
     needs_setup = _needs_setup_wizard(data_dir)
     main = MainWindow(
@@ -205,11 +214,21 @@ def build_app() -> AppBundle:
         features_ready=False,
     )
     warmup_bridge = WarmupBridge()
-    warmup_bridge.progress.connect(main.set_warmup_status)
-    warmup_bridge.finished.connect(main.set_asr_ready)
+    warmup_bridge.progress.connect(
+        main.set_warmup_status,
+        Qt.ConnectionType.QueuedConnection,
+    )
+    warmup_bridge.finished.connect(
+        main.set_asr_ready,
+        Qt.ConnectionType.QueuedConnection,
+    )
+    splash.finish(main)
     main.show()
     main.raise_()
     main.activateWindow()
+    main.set_always_on_top(True)
+    qt_app.processEvents()
+    logging.getLogger(__name__).info("Main window shown")
     threading.Thread(
         target=_warmup_transcription,
         args=(transcription, warmup_bridge.finished.emit, warmup_bridge.progress.emit),

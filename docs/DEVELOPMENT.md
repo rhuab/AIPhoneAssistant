@@ -2,7 +2,7 @@
 
 ## 1. How to run
 
-End users install with `dist/AIPhoneAssistant-Setup.exe`, then launch the app. Developers run `scripts/start.ps1`, described below.
+End users install with `dist/AIPhoneAssistant-Setup.exe`, then launch the app. Developers use the scripts in section 3. Daily work runs from the source tree; release checks run against the staged folder under `dist/phone-assistant/`.
 
 ## 2. Development environment
 
@@ -39,12 +39,46 @@ ollama pull qwen2.5:7b-instruct-q4_K_M
 
 The Whisper model `large-v3-turbo` is stored in `models/large-v3-turbo/` in this repository. Local runs and packaged builds load that directory directly. The application does not download ASR weights at runtime. After clone, run `git lfs pull` if `models/large-v3-turbo/model.bin` is missing.
 
-## 3. Start commands
+## 3. Commands (build, deploy, package)
 
-- `.\scripts\start.ps1` installs dependencies, prints the startup self-check, then launches the app in real mode. If `PHONE_ASSISTANT_DATA_DIR` is unset, the script points it at the project `data` directory.
-- `.\scripts\dev.ps1` installs dependencies and launches in real mode with `PHONE_ASSISTANT_MOCK=0`, without printing the self-check. It uses the same development data directory as `start.ps1`.
-- `.\scripts\test.ps1` runs the full test suite in mock mode with offscreen Qt.
-- `.\scripts\build.ps1` builds with PyInstaller into `dist/phone-assistant/`.
+Three pipeline stages are kept separate:
+
+| Stage | Script | Output |
+| --- | --- | --- |
+| **Run (source)** | `.\scripts\run.ps1` | Launches `py -3.12 -m phone_assistant` after optional `pip install` |
+| **Deploy (staged app)** | `.\scripts\deploy.ps1` | `dist\phone-assistant\` — `phone-assistant.exe`, Qt plugins, config, models |
+| **Package (installer)** | `.\scripts\package.ps1` | `dist\AIPhoneAssistant-Setup.exe` via Inno Setup |
+
+**Daily development**
+
+```powershell
+.\scripts\run.ps1              # self-check + real mode; uses project .\data
+.\scripts\run.ps1 -Mock          # mock ASR/LLM for UI demos
+.\scripts\run.ps1 -SkipInstall   # skip pip when deps are already current
+```
+
+`.\scripts\start.ps1` and `.\scripts\dev.ps1` forward to `run.ps1`. `dev.ps1` skips the self-check (same as `run.ps1 -SkipSelfCheck`).
+
+**Tests**
+
+```powershell
+.\scripts\test.ps1 -Type Unit          # pytest on the source tree only
+.\scripts\test.ps1 -Type Integration   # deploy.ps1, then tests/staged/
+.\scripts\test.ps1                     # unit, then integration (default All)
+```
+
+**Deploy and release**
+
+```powershell
+.\scripts\deploy.ps1                   # incremental: PyInstaller only when the deploy fingerprint changes
+.\scripts\deploy.ps1 -Clean            # remove build/ and dist/, full redeploy
+.\scripts\deploy.ps1 -ForceBuild       # always run PyInstaller
+.\scripts\package.ps1                  # deploy, then Inno Setup (requires iscc on PATH)
+```
+
+`.\scripts\build.ps1` forwards to `deploy.ps1`.
+
+If `PHONE_ASSISTANT_DATA_DIR` is unset, run and test scripts point it at the project `data` directory.
 
 Run without installing:
 
@@ -173,14 +207,16 @@ The output is JSON with `average_wer` and a row per sample.
 ## 10. Packaging and release
 
 ```powershell
-.\scripts\build.ps1                         # produces dist/phone-assistant/phone-assistant.exe
-iscc packaging/installer.iss                # produces dist/AIPhoneAssistant-Setup.exe
+.\scripts\deploy.ps1                        # staged folder: dist/phone-assistant/
+.\scripts\package.ps1                       # installer: dist/AIPhoneAssistant-Setup.exe
 ```
 
-- PyInstaller spec: `packaging/phone_assistant.spec`. The build is onedir, has no console window, and bundles `config/default.yaml` as `config/`.
-- `scripts/build.ps1` copies `models/` next to `phone-assistant.exe`. The installer includes that folder. The build fails if `models/large-v3-turbo/model.bin` is missing.
+- PyInstaller spec: `packaging/phone_assistant.spec`. Onedir, no console window. Bundles `config/default.yaml` under `_internal/config/`, PySide6 platform plugins, optional NVIDIA CUDA DLLs from the `[asr]` wheels, and hidden imports for `faster_whisper` / `ctranslate2`.
+- `deploy.ps1` runs PyInstaller when `packaging/phone_assistant.spec`, `pyproject.toml`, or `config/default.yaml` change (fingerprint in `build/deploy-fingerprint.txt`), then always copies `models/` beside the executable. Deploy fails the layout check if Qt plugins, config, or `model.bin` are missing.
+- Inno Setup script: `packaging/installer.iss`. `package.ps1` requires `iscc` on PATH.
 - A new release must update the version in three places: `pyproject.toml`, `src/phone_assistant/__init__.py`, and `packaging/installer.iss`.
 - The build does not include Ollama. The user still has to provide the local LLM. See section 2.
+- Validate release builds in a clean environment. Do not rely on IDE-specific PATH entries or Qt installs to fix missing DLLs.
 
 ## 11. Troubleshooting
 

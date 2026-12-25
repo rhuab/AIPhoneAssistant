@@ -19,6 +19,19 @@ from phone_assistant.shared.paths import (
 )
 
 
+def test_frozen_default_config_path_uses_meipass(tmp_path: Path, monkeypatch):
+    bundle = tmp_path / "bundle"
+    config_dir = bundle / "config"
+    config_dir.mkdir(parents=True)
+    default_file = config_dir / "default.yaml"
+    default_file.write_text("app: {}\n", encoding="utf-8")
+    exe = tmp_path / "phone-assistant.exe"
+    monkeypatch.setattr("phone_assistant.shared.paths.sys.frozen", True, raising=False)
+    monkeypatch.setattr("phone_assistant.shared.paths.sys.executable", str(exe))
+    monkeypatch.setattr("phone_assistant.shared.paths.sys._MEIPASS", str(bundle), raising=False)
+    assert default_config_path() == default_file
+
+
 def test_path_construction_uses_data_dir(tmp_path: Path, monkeypatch):
     monkeypatch.setenv("PHONE_ASSISTANT_DATA_DIR", str(tmp_path / "dev-data"))
     monkeypatch.delenv("PHONE_ASSISTANT_MODELS_DIR", raising=False)

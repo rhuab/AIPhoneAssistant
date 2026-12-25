@@ -359,6 +359,12 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str])
 
 A new config key must, in the same change, get a default in `default.yaml`, land inside a section that `save_user_config` writes, and be listed in this section.
 
+### 9.2 Bundled resource paths (`shared/paths.py`)
+
+- `default_config_path()`: `<repo>/config/default.yaml` in development; when the process is frozen (PyInstaller), `config/default.yaml` inside the bundle root (`sys._MEIPASS`).
+- `bundled_models_dir()`: `<repo>/models` in development; when frozen, `models/` next to `phone-assistant.exe` unless `PHONE_ASSISTANT_MODELS_DIR` is set.
+- `asr_model_path` / `require_asr_model_path`: resolve a model name under `bundled_models_dir()`; `require_asr_model_path` raises if `model.bin` is missing (no runtime download).
+
 ## 10. UI contract (`ui/`)
 
 `MainWindow` is the only application window. `CallPage`, `MemoryPage`, `ReviewPage`, `SettingsPage`, and the setup pages are child widgets of `MainWindow`. They must not be shown as independent top-level windows.

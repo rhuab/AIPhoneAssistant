@@ -5,8 +5,8 @@ Windows desktop assistant for HR phone interviews: listens to phone speaker audi
 ## Quick start (development)
 
 ```powershell
-.\scripts\test.ps1
-.\scripts\start.ps1
+.\scripts\test.ps1 -Type Unit
+.\scripts\run.ps1
 ```
 
 Mock mode (`PHONE_ASSISTANT_MOCK=1`) is used in tests to avoid GPU/model dependencies.
@@ -25,10 +25,9 @@ See the plan document for module boundaries under `src/phone_assistant/`.
 
 Installed builds store user data in `%LOCALAPPDATA%\\AIPhoneAssistant`. Development scripts use the project `data` directory. Local ASR weights live in `models/large-v3-turbo/` and are copied into the packaged build; the app does not download them at runtime.
 
-## Build installer
+## Deploy and installer
 
 ```powershell
-.\scripts\build.ps1
-# Optional:
-# iscc packaging/installer.iss
+.\scripts\deploy.ps1      # staged app: dist/phone-assistant/
+.\scripts\package.ps1     # installer: dist/AIPhoneAssistant-Setup.exe (requires Inno Setup)
 ```

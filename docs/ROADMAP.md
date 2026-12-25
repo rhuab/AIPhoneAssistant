@@ -28,7 +28,7 @@ The project has a full module skeleton, a single-window UI, dependency injection
 
 **F9 Single-window shell: done.** `MainWindow` hosts setup, call, memory, review, and settings pages. Compact mode, always-on-top, and close-to-exit belong to that window.
 
-**Packaging and install: partial.** The PyInstaller spec and Inno Setup script exist. The bundled ASR model is copied next to the executable. Config paths after packaging are unverified.
+**Packaging and install: partial.** Build, deploy, and package are separate scripts (`deploy.ps1`, `package.ps1`). Staged layout and mock startup are covered by `tests/staged/`. Installer smoke on a clean machine is still not started.
 
 **ASR evaluation: partial.** `eval/run_eval.py`, WER punctuation normalization, and dataset validation for `--phone20` work; the declared `jiwer` dependency is unused. The phone20 **real-audio** set is not recorded yet: use `eval/collect.py` per [TESTING.md](TESTING.md) section 4.3. Until all twenty WAVs exist and `--phone20 --validate-only` passes on hardware, M3 WER acceptance and section 4.2 latency on this set are **not started**.
 
@@ -59,7 +59,7 @@ None remaining.
 27. A large PROFILE set can fill every retrieval slot, so experience items never make it in. PROFILE should have its own quota (`memory/retrieval.py`).
 28. A JD import is stored in the EXPERIENCE layer, and the UI cannot choose the layer. PDF and DOCX are not supported (`memory/importer.py`, `ui/memory_window/`).
 29. `host_data_dir` in the user `config.yaml` does not take effect, because that file is read after the data directory is chosen. Development can override the directory with `PHONE_ASSISTANT_DATA_DIR`. Provider fields on the settings page are free text. Settings changes take effect only after a restart, and the UI does not say so (`settings/`).
-30. Under PyInstaller, `project_root()` walks three levels up from `__file__`. Whether that matches the packaged `config/` location is unverified.
+30. Frozen `default_config_path()` and staged integration tests exist; full installer and GPU ASR smoke on a machine without a dev Python install are still unverified.
 31. The UI has no entry point to delete a session, a recording, a memory item, or all data. The uninstaller does not tell the user where user data lives.
 32. Startup self-check results are only shown on the first-run setup page.
 33. The `jiwer` extra declared for eval is unused; metrics use in-repo normalization instead.
@@ -128,3 +128,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Speaker identification now uses an enrolled MFCC voiceprint. The remote speaker role was renamed from HR to REMOTE. Manual speaker override was removed.
 - **2026-12-25.** Voice enrollment now records 5 seconds and requires about 2 seconds of voiced audio. The setup and settings enrollment workers keep Qt thread objects alive until the worker thread stops, fixing a crash after recording finished.
 - **2026-12-25.** Local ASR now loads the bundled `models/large-v3-turbo` weights from the repository or the install directory. Runtime download is disabled, and packaging copies that folder into the installer payload.
+- **2026-12-25.** Split build, deploy, and package scripts; staged integration tests; frozen default config path and packaged CUDA DLL lookup for the ASR worker.

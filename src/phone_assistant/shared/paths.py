@@ -11,7 +11,19 @@ def project_root() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
+def _frozen_bundle_root() -> Path | None:
+    if not getattr(sys, "frozen", False):
+        return None
+    meipass = getattr(sys, "_MEIPASS", None)
+    if meipass:
+        return Path(meipass)
+    return Path(sys.executable).resolve().parent
+
+
 def default_config_path() -> Path:
+    bundle = _frozen_bundle_root()
+    if bundle is not None:
+        return bundle / "config" / "default.yaml"
     return project_root() / "config" / "default.yaml"
 
 

@@ -9,7 +9,6 @@ def main() -> int:
     from phone_assistant.bootstrap import build_app
 
     bundle = build_app()
-    bundle.main_window.show()
     return bundle.app.exec()
 
 
