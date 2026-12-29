@@ -3,6 +3,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from dataclasses import dataclass
 
+AUTO_MODEL = "auto"
+
+
+def is_auto_model(model: str | None) -> bool:
+    name = str(model or "").strip()
+    return not name or name.lower() == AUTO_MODEL
+
 
 @dataclass(slots=True)
 class LLMMessage:

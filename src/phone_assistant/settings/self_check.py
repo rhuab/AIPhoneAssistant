@@ -105,6 +105,32 @@ def _section_llm_available(
 
 
 _UNKNOWN_MODELS = object()
+_EMBEDDING_FAMILIES = {"bert", "nomic-bert", "xlm-roberta"}
+
+
+class _OllamaModels(set):
+    def __init__(self) -> None:
+        super().__init__()
+        self.chat_models: set[str] = set()
+
+
+def _is_chat_model(name: str, item: dict | None = None) -> bool:
+    item = item or {}
+    if item.get("remote_host") or item.get("remote_model"):
+        return False
+    lowered = name.lower()
+    tag = lowered.rsplit(":", 1)[1] if ":" in lowered else ""
+    if tag == "cloud" or tag.endswith("-cloud") or "embed" in lowered:
+        return False
+    details = item.get("details") or {}
+    families = {str(details.get("family") or "").lower()}
+    families.update(str(family).lower() for family in details.get("families") or [])
+    if families & _EMBEDDING_FAMILIES:
+        return False
+    capabilities = item.get("capabilities")
+    if isinstance(capabilities, list) and capabilities and "completion" not in capabilities:
+        return False
+    return True
 
 
 def _local_model_available(ollama_models: set[str] | None | object, model_name: str) -> bool:
@@ -113,8 +139,10 @@ def _local_model_available(ollama_models: set[str] | None | object, model_name: 
     if ollama_models is _UNKNOWN_MODELS:
         return True
     names = ollama_models if isinstance(ollama_models, set) else set()
-    if not model_name:
-        return True
+    if not model_name.strip() or model_name.strip().lower() == "auto":
+        if isinstance(names, _OllamaModels):
+            return bool(names.chat_models)
+        return any(_is_chat_model(name) for name in names)
     if model_name in names:
         return True
     bare = model_name.split(":")[0]
@@ -163,11 +191,13 @@ def _ollama_models(url: str) -> set[str] | None:
             payload = response.json()
         except ValueError:
             return _UNKNOWN_MODELS  # type: ignore[return-value]
-        names: set[str] = set()
+        names = _OllamaModels()
         for item in payload.get("models") or []:
             name = str(item.get("name") or item.get("model") or "")
             if name:
                 names.add(name)
+                if _is_chat_model(name, item):
+                    names.chat_models.add(name)
         return names
     except (httpx.HTTPError, socket.gaierror, OSError, ValueError):
         return None

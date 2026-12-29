@@ -103,7 +103,7 @@ Enrollment splits the roughly 5-second recording into 3-second windows. A 5-seco
 
 ### 6.1 Providers
 - `OpenAICompatibleProvider`: `POST {base_url}/chat/completions` with `stream=true`. Parses SSE lines with a `data: ` prefix, stops at `[DONE]`, and yields `choices[0].delta.content`. Adds `Authorization: Bearer` when an API key is present. The httpx timeout is 60 seconds, with a 2-second connect timeout so an unreachable endpoint fails quickly.
-- `OllamaProvider`: subclass of the above, `api_key=None`, `name="ollama"`, pointed at Ollama's OpenAI-compatible `/v1` endpoint.
+- `OllamaProvider`: subclass of the above, `api_key=None`, `name="ollama"`, pointed at Ollama's OpenAI-compatible `/v1` endpoint. A named model is sent as is. For `auto`, the provider picks the first usable chat model from `GET {root}/api/ps` (loaded models), else from `GET {root}/api/tags` (installed models), with a 1.5 second timeout. Embedding and Ollama cloud models are skipped. The choice is cached until a chat request returns 404. When `local_only` is on, discovery runs only against a loopback address.
 - `MockLLMProvider`: returns a fixed Chinese string when the prompt contains `Translate`; otherwise returns fixed suggestion JSON.
 
 ### 6.2 Router assembly (`bootstrap._build_llm_router`)
@@ -119,7 +119,7 @@ When `local_only` is off and `provider` is anything else, including `cloud`, the
 
 ### 6.4 Primary and fallback models
 
-Translation and suggestions share one rule. Read `local_model` and `cloud_model` from the service's own config section (`translate` or `suggest`). When `app.local_only` is on, send the local/Ollama model as both primary and fallback. When `local_only` is off and that section's `provider` is `local`, the primary model is `local_model` and the fallback is `cloud_model`. Otherwise the primary is `cloud_model` and the fallback is `local_model`.
+Translation and suggestions share one rule. Read `local_model` and `cloud_model` from the service's own config section (`translate` or `suggest`). When `app.local_only` is on, send the local/Ollama model as both primary and fallback. When `local_only` is off and that section's `provider` is `local`, the primary model is `local_model` and the fallback is `cloud_model`. Otherwise the primary is `cloud_model` and the fallback is `local_model`. An empty, null, or `auto` `local_model` is passed to the router as `auto` and resolved by `OllamaProvider`; the config value itself stays unchanged.
 
 ## 7. Transcription (`transcription/`)
 
@@ -201,7 +201,7 @@ The review page reviews the latest session, shows facts and diffs, and immediate
 - `load_config`: read defaults via `default_config_path()` (repository `config/default.yaml` in development; PyInstaller bundle `config/default.yaml` when frozen). Resolve the data directory in the order `PHONE_ASSISTANT_DATA_DIR` → `app.host_data_dir` → argument → `%LOCALAPPDATA%\AIPhoneAssistant`. If `<data_dir>/config.yaml` exists, deep-merge it (dicts merge recursively; other values replace). Finally set `app.resolved_data_dir`.
 - `save_user_config`: write only the nine known sections. YAML keeps non-ASCII text as-is.
 - Credentials: keyring, service `phone_assistant`, username equal to the credential name in config. On Windows this is Credential Manager.
-- `run_self_check`: `sd.query_devices()`, whether `ffmpeg` is on PATH, a write test in the data directory, whether the bundled ASR `model.bin` exists, and, when not in local-only mode, `GET {ollama}/api/tags` (1.5 second timeout). A missing ASR model is a warning, not a blocking failure.
+- `run_self_check`: `sd.query_devices()`, whether `ffmpeg` is on PATH, a write test in the data directory, whether the bundled ASR `model.bin` exists, and, when not in local-only mode, `GET {ollama}/api/tags` (1.5 second timeout). A missing ASR model is a warning, not a blocking failure. An `auto` translate or suggest `local_model` counts as available when `/api/tags` lists at least one local chat model.
 
 ## 14. UI (`ui/`)
 

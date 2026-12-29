@@ -23,14 +23,14 @@ translate:
   provider: local
   fallback: cloud
   timeout_ms: 1500
-  local_model: qwen2.5:7b-instruct-q4_K_M
+  local_model: auto  # auto: pick an Ollama model; or set a model name such as qwen2.5:7b-instruct-q4_K_M
   cloud_model: gpt-4o-mini
 
 suggest:
   provider: cloud
   fallback: local
   timeout_ms: 4000
-  local_model: qwen2.5:7b-instruct-q4_K_M
+  local_model: auto  # auto: pick an Ollama model; or set a model name such as qwen2.5:7b-instruct-q4_K_M
   cloud_model: gpt-4o-mini
 
 llm:

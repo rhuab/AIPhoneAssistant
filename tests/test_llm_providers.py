@@ -1,3 +1,5 @@
+import json
+
 import httpx
 import pytest
 
@@ -104,3 +106,100 @@ def test_http_errors_raise(monkeypatch):
     provider = OpenAICompatibleProvider("https://api.example.com/v1", "secret-key", "cloud")
     with pytest.raises(httpx.HTTPStatusError):
         list(provider.stream_chat([LLMMessage(role="user", content="hi")], model="gpt"))
+
+
+def _patch_ollama(monkeypatch, *, loaded=(), installed=(), chat_status=200, ps_status=200):
+    calls: list[tuple[str, str | None]] = []
+    real_client = httpx.Client
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/api/ps":
+            calls.append((path, None))
+            return httpx.Response(ps_status, json={"models": list(loaded)})
+        if path == "/api/tags":
+            calls.append((path, None))
+            return httpx.Response(200, json={"models": list(installed)})
+        calls.append((path, json.loads(request.content)["model"]))
+        if chat_status != 200:
+            return httpx.Response(chat_status)
+        body = 'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n'
+        return httpx.Response(200, text=body)
+
+    def client(**kwargs):
+        return real_client(transport=httpx.MockTransport(handler), **kwargs)
+
+    monkeypatch.setattr("phone_assistant.llm.providers.ollama.httpx.Client", client)
+    return calls
+
+
+_MESSAGES = [LLMMessage(role="user", content="hi")]
+
+
+def test_ollama_auto_prefers_loaded_model_and_caches_it(monkeypatch):
+    calls = _patch_ollama(
+        monkeypatch,
+        loaded=[{"name": "qwen3.5:9b"}],
+        installed=[{"name": "llama3:8b"}, {"name": "qwen3.5:9b"}],
+    )
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    assert provider.chat(_MESSAGES, model="auto") == "ok"
+    assert provider.chat(_MESSAGES, model="auto") == "ok"
+    assert calls == [
+        ("/api/ps", None),
+        ("/v1/chat/completions", "qwen3.5:9b"),
+        ("/v1/chat/completions", "qwen3.5:9b"),
+    ]
+
+
+def test_ollama_auto_uses_installed_chat_model(monkeypatch):
+    calls = _patch_ollama(
+        monkeypatch,
+        ps_status=404,
+        installed=[
+            {"name": "nomic-embed-text:latest"},
+            {"name": "bge-m3:latest", "details": {"family": "bert"}},
+            {"name": "gpt-oss:120b-cloud"},
+            {"name": "remote:latest", "remote_host": "https://ollama.com"},
+            {"name": "qwen3.5:9b"},
+        ],
+    )
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    provider.chat(_MESSAGES, model="auto")
+    assert calls[-1] == ("/v1/chat/completions", "qwen3.5:9b")
+
+
+def test_ollama_fixed_model_skips_discovery(monkeypatch):
+    calls = _patch_ollama(monkeypatch, loaded=[{"name": "other:1b"}])
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    provider.chat(_MESSAGES, model="qwen2.5:7b")
+    assert calls == [("/v1/chat/completions", "qwen2.5:7b")]
+
+
+def test_ollama_auto_raises_without_chat_model(monkeypatch):
+    calls = _patch_ollama(monkeypatch, installed=[{"name": "nomic-embed-text:latest"}])
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    with pytest.raises(RuntimeError):
+        provider.chat(_MESSAGES, model="auto")
+    assert [path for path, _ in calls] == ["/api/ps", "/api/tags"]
+
+
+def test_ollama_auto_rediscovers_after_missing_model(monkeypatch):
+    calls = _patch_ollama(monkeypatch, loaded=[{"name": "qwen3.5:9b"}], chat_status=404)
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    for _ in range(2):
+        with pytest.raises(httpx.HTTPStatusError):
+            provider.chat(_MESSAGES, model="auto")
+    assert [path for path, _ in calls].count("/api/ps") == 2
+
+
+def test_ollama_auto_local_only_refuses_non_loopback_discovery(monkeypatch):
+    calls = _patch_ollama(monkeypatch, loaded=[{"name": "qwen3.5:9b"}])
+    provider = OllamaProvider("http://192.0.2.10:11434/v1", local_only=True)
+    with pytest.raises(RuntimeError):
+        provider.chat(_MESSAGES, model="auto")
+    assert calls == []
+
+    loopback = OllamaProvider("http://127.0.0.1:11434/v1", local_only=True)
+    loopback.chat(_MESSAGES, model="auto")
+    assert calls[-1] == ("/v1/chat/completions", "qwen3.5:9b")

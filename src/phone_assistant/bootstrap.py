@@ -119,7 +119,7 @@ def _build_llm_router(config: dict, provider_name: str, timeout_ms: int) -> LLMR
     if os.environ.get("PHONE_ASSISTANT_MOCK") == "1":
         mock = MockLLMProvider("mock")
         return LLMRouter(primary=mock, fallback=None, local_only=True, timeout_ms=timeout_ms)
-    ollama = OllamaProvider(config["llm"]["ollama_base_url"])
+    ollama = OllamaProvider(config["llm"]["ollama_base_url"], local_only=bool(local_only))
     if local_only:
         return LLMRouter(primary=ollama, fallback=None, local_only=True, timeout_ms=timeout_ms)
     cloud_key = get_secret(config["llm"]["cloud_api_key_credential"])

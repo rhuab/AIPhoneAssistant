@@ -63,3 +63,15 @@ def test_user_override_deep_merges_nested_sections(tmp_path: Path, monkeypatch):
     assert config["audio"]["sample_rate"] == 8000
     assert config["audio"]["channels"] == 1
     assert Path(config["app"]["resolved_data_dir"]) == data_dir
+
+
+def test_local_llm_model_defaults_to_auto_and_accepts_override(tmp_path: Path, monkeypatch):
+    data_dir = tmp_path / "dev-data"
+    data_dir.mkdir()
+    monkeypatch.setenv("PHONE_ASSISTANT_DATA_DIR", str(data_dir))
+    (data_dir / "config.yaml").write_text("suggest:\n  local_model: qwen3.5:9b\n", encoding="utf-8")
+
+    config = load_config()
+
+    assert config["translate"]["local_model"] == "auto"
+    assert config["suggest"]["local_model"] == "qwen3.5:9b"

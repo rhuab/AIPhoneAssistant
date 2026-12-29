@@ -198,3 +198,47 @@ def test_cloud_llm_probe_treats_unauthorized_as_unavailable(monkeypatch):
     assert usable is False
     assert any("rejected" in warning for warning in result.warnings)
     assert all("sk-test" not in warning for warning in result.warnings)
+
+
+def test_self_check_auto_local_model_needs_a_chat_model(tmp_path: Path, monkeypatch):
+    config = {
+        "app": {"local_only": True},
+        "llm": {"ollama_base_url": "http://127.0.0.1:11434/v1"},
+        "translate": {"provider": "local", "local_model": "auto"},
+        "suggest": {"provider": "local", "local_model": None},
+    }
+    _patch_self_check_io(monkeypatch, ollama_models={"qwen3.5:9b"})
+    result = run_self_check(config, tmp_path)
+    assert result.translate_available is True
+    assert result.suggest_available is True
+
+    _patch_self_check_io(monkeypatch, ollama_models={"nomic-embed-text:latest", "gpt-oss:120b-cloud"})
+    result = run_self_check(config, tmp_path)
+    assert result.translate_available is False
+    assert result.suggest_available is False
+
+    _patch_self_check_io(monkeypatch, ollama_models=set())
+    assert run_self_check(config, tmp_path).translate_available is False
+
+
+def test_ollama_models_tracks_chat_models(monkeypatch):
+    import httpx
+
+    from phone_assistant.settings.self_check import _local_model_available, _ollama_models
+
+    real_client = httpx.Client
+
+    def handler(_request):
+        return httpx.Response(
+            200,
+            json={"models": [{"name": "bge-m3:latest", "details": {"family": "bert"}}]},
+        )
+
+    monkeypatch.setattr(
+        "phone_assistant.settings.self_check.httpx.Client",
+        lambda **kwargs: real_client(transport=httpx.MockTransport(handler), **kwargs),
+    )
+    models = _ollama_models("http://127.0.0.1:11434/v1")
+    assert models == {"bge-m3:latest"}
+    assert _local_model_available(models, "auto") is False
+    assert _local_model_available(models, "bge-m3:latest") is True

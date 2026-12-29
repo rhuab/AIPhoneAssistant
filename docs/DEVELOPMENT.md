@@ -33,9 +33,11 @@ py -3.12 -m pip install -e ".[asr]"
 # ASR evaluation
 py -3.12 -m pip install -e ".[eval]"
 
-# Local LLM
+# Local LLM (skip if Ollama already has a chat model)
 ollama pull qwen2.5:7b-instruct-q4_K_M
 ```
+
+`translate.local_model` and `suggest.local_model` default to `auto`, which uses a loaded Ollama chat model or else an installed one. Set either key to a model name to pin a specific model.
 
 The Whisper model `large-v3-turbo` lives in `models/large-v3-turbo/`. Those weight files are not stored in git. `.\scripts\run.ps1` (real mode), `.\scripts\test.ps1`, `.\scripts\deploy.ps1`, and `.\scripts\package.ps1` download them first. If the local directory already contains a complete cache, the download is skipped. The application itself does not download ASR weights at runtime. To fetch manually:
 

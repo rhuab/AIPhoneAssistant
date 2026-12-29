@@ -220,6 +220,7 @@ Provider rules:
 - `stream_chat` yields text deltas. It must not yield an empty string.
 - HTTP failures must raise, for example `httpx.HTTPStatusError`. Returning an empty result to hide a failure is not allowed.
 - The API key is passed only through the constructor. A provider must not read config or credentials itself.
+- `OllamaProvider(base_url, local_only=False)` resolves `model="auto"` (or an empty model) to a local Ollama chat model and raises when none is available. `is_auto_model(model)` and `AUTO_MODEL` in `llm/client.py` identify that value.
 
 ```python
 class LLMRouter:
@@ -339,7 +340,8 @@ SelfCheckResult(ok: bool, messages: list[str], warnings: list[str],
 | `asr` | `local_model`, `language`, `compute_type`, `beam_size` | — | faster-whisper parameters. `local_model` is the subdirectory name under bundled `models/`, default `large-v3-turbo`. Local ASR loads that directory and does not download weights. |
 | `asr` | `confidence_threshold` | `float` | Low-confidence threshold. |
 | `translate`, `suggest` | `provider`, `fallback` | `local` or `cloud` | Primary and fallback LLM. |
-| `translate`, `suggest` | `timeout_ms`, `local_model`, `cloud_model` | — | Timeout and model names. |
+| `translate`, `suggest` | `timeout_ms`, `cloud_model` | — | Timeout and cloud model name. |
+| `translate`, `suggest` | `local_model` | `str` or null | Ollama model. `auto` (default), empty, or null selects a local Ollama chat model automatically. Any other value is used as the model name. |
 | `llm` | `ollama_base_url`, `cloud_base_url` | `str` | OpenAI-compatible endpoints. |
 | `llm` | `cloud_api_key_credential` | `str` | Credential name in keyring, not the secret itself. |
 | `recording` | `enabled` | `bool` | Whether recording is on. |

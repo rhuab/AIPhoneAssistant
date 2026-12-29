@@ -65,7 +65,7 @@ These rules apply to every test stage and to release validation:
 
 **`review/`.** Cover amount and date fact extraction, deduplication, the second-pass diff, and suggestions staying PENDING.
 
-**`llm/providers/`.** Cover SSE parsing, `[DONE]`, the Authorization header, HTTP errors raising, router timeout and fallback, and `local_only` forbidding fallback.
+**`llm/providers/`.** Cover SSE parsing, `[DONE]`, the Authorization header, HTTP errors raising, router timeout and fallback, `local_only` forbidding fallback, and Ollama `auto` model selection alongside fixed model names.
 
 **`settings/`.** Cover deep merge, user override, `save_user_config` writing only known sections, credentials via mocked keyring, the self-check result, a warning when the bundled ASR model is missing, translation LLM unavailability when Ollama and the cloud fallback are both unusable, no cloud LLM probe when `local_only` is set, and no cloud HTTP request when the API key is missing.
 

@@ -164,4 +164,4 @@ Local ASR weights: `<repo>/models/` in development; `models/` next to `phone-ass
 - **keyring** stores secrets in Windows Credential Manager (`settings/credentials.py`).
 - **keyboard** registers global hotkeys (`ui/hotkeys.py`).
 - **PyYAML** loads configuration (`settings/config.py`).
-- **Ollama**, an external local service, runs the local LLM `qwen2.5:7b-instruct-q4_K_M` at `llm.ollama_base_url`.
+- **Ollama**, an external local service, runs the local LLM at `llm.ollama_base_url`. `translate.local_model` and `suggest.local_model` default to `auto`, which picks an available Ollama chat model, and also accept a fixed model name.

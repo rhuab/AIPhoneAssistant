@@ -266,3 +266,25 @@ def test_suggestion_json_parse_failure_uses_defaults(tmp_path):
     payload = suggestion.suggest("Can you share an example?")
     assert payload.replies_en == ["Let me share a relevant example from my background."]
     assert payload.keywords == []
+
+
+def test_blank_local_model_is_sent_as_auto_on_fallback(tmp_path):
+    class _FailingLLM(_CapturingLLM):
+        def stream_chat(self, messages, model, temperature=0.2):
+            raise RuntimeError("cloud down")
+
+    for blank in (None, ""):
+        translate_llm = _CapturingLLM("ollama")
+        TranslationService(
+            LLMRouter(_FailingLLM("cloud"), translate_llm, False, 1500),
+            {"translate": {"provider": "cloud", "local_model": blank, "cloud_model": "gpt-cloud"}},
+        ).translate("Hello")
+        assert translate_llm.models == ["auto"]
+
+        suggest_llm = _CapturingLLM("ollama")
+        SuggestionService(
+            LLMRouter(_FailingLLM("cloud"), suggest_llm, False, 4000),
+            {"suggest": {"provider": "cloud", "local_model": blank, "cloud_model": "gpt-cloud"}},
+            MemoryRetriever(MemoryRepository(tmp_path / "db.sqlite3")),
+        ).suggest("Can you share an example?")
+        assert suggest_llm.models == ["auto"]

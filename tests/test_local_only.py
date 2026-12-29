@@ -56,6 +56,7 @@ def test_local_only_cloud_provider_builds_non_cloud_router(monkeypatch):
     assert router.active_provider != "cloud"
     assert router._fallback is None
     assert router._primary.name != "cloud"
+    assert router._primary._local_only is True
 
 
 def test_missing_cloud_key_does_not_attach_cloud_fallback(monkeypatch):

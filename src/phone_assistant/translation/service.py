@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from phone_assistant.llm.client import LLMMessage
+from phone_assistant.llm.client import AUTO_MODEL, LLMMessage, is_auto_model
 from phone_assistant.llm.router import LLMRouter
 from phone_assistant.transcription.confidence import markup_text
 
@@ -35,7 +35,9 @@ class TranslationService:
 
 def _select_models(config: dict, section: str) -> tuple[str, str]:
     cfg = config[section]
-    local_model = cfg["local_model"]
+    local_model = cfg.get("local_model")
+    if is_auto_model(local_model):
+        local_model = AUTO_MODEL
     cloud_model = cfg["cloud_model"]
     local_only = bool((config.get("app") or {}).get("local_only", False))
     provider = cfg.get("provider", "local")
