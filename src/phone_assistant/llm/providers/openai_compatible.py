@@ -13,6 +13,7 @@ class OpenAICompatibleProvider(LLMProvider):
         self.name = name
         self._base_url = base_url.rstrip("/")
         self._api_key = api_key
+        self._extra_payload: dict[str, object] = {}
 
     def stream_chat(self, messages: list[LLMMessage], model: str, temperature: float = 0.2) -> Iterator[str]:
         headers = {"Content-Type": "application/json"}
@@ -23,6 +24,7 @@ class OpenAICompatibleProvider(LLMProvider):
             "temperature": temperature,
             "stream": True,
             "messages": [{"role": m.role, "content": m.content} for m in messages],
+            **self._extra_payload,
         }
         with httpx.Client(timeout=httpx.Timeout(60.0, connect=2.0)) as client:
             with client.stream("POST", f"{self._base_url}/chat/completions", headers=headers, json=payload) as response:

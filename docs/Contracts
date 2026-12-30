@@ -220,7 +220,7 @@ Provider rules:
 - `stream_chat` yields text deltas. It must not yield an empty string.
 - HTTP failures must raise, for example `httpx.HTTPStatusError`. Returning an empty result to hide a failure is not allowed.
 - The API key is passed only through the constructor. A provider must not read config or credentials itself.
-- `OllamaProvider(base_url, local_only=False)` resolves `model="auto"` (or an empty model) to a local Ollama chat model and raises when none is available. `is_auto_model(model)` and `AUTO_MODEL` in `llm/client.py` identify that value.
+- `OllamaProvider(base_url, local_only=False)` resolves `model="auto"` (or an empty model) to a local Ollama chat model and raises when none is available. `is_auto_model(model)` and `AUTO_MODEL` in `llm/client.py` identify that value. Ollama chat requests disable model thinking with `reasoning_effort: "none"`; cloud requests do not send that field.
 
 ```python
 class LLMRouter:

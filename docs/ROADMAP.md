@@ -1,6 +1,6 @@
 # Development progress
 
-Last updated: 2026-12-25. Current version: 0.1.0, scaffold stage.
+Last updated: 2026-12-29. Current version: 0.1.0, scaffold stage.
 
 Status words used below: done, partial, or not started. This document is the only place that records open defects and unfinished work.
 
@@ -130,3 +130,4 @@ Exit criterion: all 11 manual steps in section 5 of [TESTING.md](TESTING.md), an
 - **2026-12-25.** Startup self-check now detects an unusable translation LLM. Live transcription skips translation and suggestion API calls in that case, instead of retrying Ollama timeouts and cloud 401s on every caption.
 - **2026-12-25.** Local ASR weights are no longer stored in git. Start, test, and package scripts download them into `models/` when the local cache is missing, and reuse that cache when it is complete. Runtime download stays disabled.
 - **2026-12-25.** Sound check duration in the product docs now matches the implemented 3-second recording. The 10-second requirement gap is closed.
+- **2026-12-29.** Ollama requests now disable model thinking. Thinking models such as `qwen3.5:9b` previously took about a minute per translation and often returned empty text.

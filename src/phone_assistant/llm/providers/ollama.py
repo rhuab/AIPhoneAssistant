@@ -50,6 +50,8 @@ class OllamaProvider(OpenAICompatibleProvider):
     def __init__(self, base_url: str, local_only: bool = False) -> None:
         super().__init__(base_url=base_url, api_key=None, name="ollama")
         self._local_only = local_only
+        # Thinking models otherwise spend the latency budget and context on hidden reasoning.
+        self._extra_payload = {"reasoning_effort": "none"}
         root = self._base_url
         self._api_root = root[: -len("/v1")] if root.endswith("/v1") else root
         self._auto_model: str | None = None

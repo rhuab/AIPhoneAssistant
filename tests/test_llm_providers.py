@@ -98,6 +98,29 @@ def test_ollama_provider_omits_authorization_header(monkeypatch):
     assert provider.name == "ollama"
 
 
+@pytest.mark.parametrize("model", ["qwen3.5:9b", "auto"])
+def test_ollama_provider_disables_thinking(monkeypatch, model):
+    _patch_client(
+        monkeypatch,
+        ["data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}", "data: [DONE]"],
+    )
+    provider = OllamaProvider("http://127.0.0.1:11434/v1")
+    monkeypatch.setattr(provider, "_discover_model", lambda: "qwen3.5:9b")
+    assert provider.chat([LLMMessage(role="user", content="hi")], model=model) == "ok"
+    assert _FakeClient.last["json"]["model"] == "qwen3.5:9b"
+    assert _FakeClient.last["json"]["reasoning_effort"] == "none"
+
+
+def test_cloud_provider_omits_reasoning_effort(monkeypatch):
+    _patch_client(
+        monkeypatch,
+        ["data: {\"choices\":[{\"delta\":{\"content\":\"ok\"}}]}", "data: [DONE]"],
+    )
+    provider = OpenAICompatibleProvider("https://api.example.com/v1", "secret-key", "cloud")
+    provider.chat([LLMMessage(role="user", content="hi")], model="gpt-4o-mini")
+    assert "reasoning_effort" not in _FakeClient.last["json"]
+
+
 def test_http_errors_raise(monkeypatch):
     request = httpx.Request("POST", "https://api.example.com/v1/chat/completions")
     response = httpx.Response(500, request=request)
